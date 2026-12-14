@@ -244,7 +244,7 @@
   @media(min-width:441px){ .nav{position:sticky; transform:none; left:auto; bottom:0;} }
   .tab{flex:1; border:none; background:none; display:flex; flex-direction:column; align-items:center; gap:3px; padding:6px 0; color:var(--ink-3); position:relative;}
   .tab svg{width:23px; height:23px;}
-  .tab span{font-size:10.5px; font-weight:700;}
+  .tab span{font-size:10px; font-weight:700; white-space:nowrap;}
   .tab.on{color:var(--brand);}
   .tab .dot{top:0; right:calc(50% - 22px);}
 
@@ -456,6 +456,7 @@
     <section class="view" id="view-catalog"></section>
     <section class="view" id="view-favs"></section>
     <section class="view" id="view-cart"></section>
+    <section class="view" id="view-orders"></section>
   </main>
 
   <nav class="nav">
@@ -471,6 +472,10 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>
       <span>Sevimlilar</span>
       <span class="dot" id="favDot" style="display:none">0</span>
+    </button>
+    <button class="tab" data-tab="orders" onclick="showView('orders')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>
+      <span>Buyurtmalar</span>
     </button>
     <button class="tab" data-tab="cart" onclick="showView('cart')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.5L21 8H6.2"/><circle cx="10" cy="20.5" r="1.2"/><circle cx="17.5" cy="20.5" r="1.2"/></svg>
@@ -844,6 +849,8 @@ const UI = {
   card: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>',
   pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>',
   send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>',
+  receipt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>',
+  phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg>',
   grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg>'
 };
 
@@ -1036,6 +1043,7 @@ function render(){
   if(view === 'catalog') renderCatalog();
   if(view === 'favs') renderFavs();
   if(view === 'cart') renderCart();
+  if(view === 'orders') renderOrders();
   if(sheetId !== null) renderSheet();
   updateTgButtons();
 }
@@ -1395,7 +1403,7 @@ function renderCatalog(){
   let title, crumbs = '', body;
 
   if(q){
-    const items = productList.filter(p => (p.name + ' ' + (p.desc||'') + ' ' + (p.subcat||'') + ' ' + (p.brand||'')).toLowerCase().includes(q));
+    const items = productList.filter(p => searchMatch(p, q));
     title = `“${esc(q)}”`;
     body = items.length ? productsBlock(items) : emptyHtml(UI.grid, 'Hech narsa topilmadi', "Boshqa so'z bilan qidirib ko'ring yoki katalogdan tanlang.",
       `<button class="btn btn-ghost" onclick="clearSearch()">Katalogga qaytish</button>`);
@@ -1433,6 +1441,173 @@ function renderCatalog(){
     <div class="cat-head"><button class="back" onclick="catalogBack()" aria-label="Orqaga">${UI.back}</button><h1>${title}</h1></div>
     <div class="crumbs">${crumbs || '&nbsp;'}</div>
     ${body}`;
+}
+
+
+/* =====================================================================
+   Qulayliklar: profilni eslab qolish, Telegram raqami, buyurtmalar tarixi
+   ===================================================================== */
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
+  set(k, v){
+    try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){}
+    // Telegram bulutiga ham — boshqa telefonda ochganda ham saqlanib qoladi
+    try{ if(tg && tg.CloudStorage && tg.isVersionAtLeast && tg.isVersionAtLeast('6.9')) tg.CloudStorage.setItem(k, JSON.stringify(v).slice(0, 4000)); }catch(e){}
+  }
+};
+function loadProfile(){
+  const p = store.get('em_profile', null);
+  if(p){
+    form.name = p.name || ''; form.phone = p.phone || ''; form.address = p.address || '';
+    if(p.delivery) deliveryMethod = p.delivery;
+    if(p.payment) paymentMethod = p.payment;
+  } else if(tgUser){
+    form.name = [tgUser.first_name, tgUser.last_name].filter(Boolean).join(' ');
+  }
+}
+function saveProfile(){
+  store.set('em_profile', { name: form.name.trim(), phone: form.phone.trim(), address: form.address.trim(), delivery: deliveryMethod, payment: paymentMethod });
+}
+const canRequestPhone = () => !!(tg && tg.requestContact && tg.isVersionAtLeast && tg.isVersionAtLeast('6.9'));
+function requestPhone(){
+  captureForm();
+  try{
+    tg.requestContact((ok, res) => {
+      const c = res && res.responseUnsafe && res.responseUnsafe.contact;
+      if(ok && c && c.phone_number){
+        let ph = String(c.phone_number); if(!ph.startsWith('+')) ph = '+' + ph;
+        form.phone = ph;
+        if(!form.name.trim()) form.name = [c.first_name, c.last_name].filter(Boolean).join(' ');
+        haptic('notify','success'); showToast("Raqam qo'shildi");
+        render();
+      } else showToast("Raqamni qo'lda kiriting");
+    });
+  }catch(e){ showToast("Raqamni qo'lda kiriting"); }
+}
+
+/* Buyurtmalar tarixi: kalitlar qurilmada (va Telegram bulutida) saqlanadi,
+   holati Firebase'dan o'qiladi (har bir buyurtmani faqat kaliti borlar ko'ra oladi) */
+let myOrders = store.get('em_orders', []);   // [{id, createdAt, total, items:[{id,name,qty,price}]}]
+let orderStatus = {};                         // id -> status
+function rememberOrder(id, order){
+  myOrders = [{ id, createdAt: order.createdAt, total: order.total, items: order.items }, ...myOrders.filter(o => o.id !== id)].slice(0, 30);
+  store.set('em_orders', myOrders.map(o => ({ id:o.id, createdAt:o.createdAt, total:o.total, items:o.items.map(i=>({ id:i.id, name:String(i.name).slice(0,60), qty:i.qty, price:i.price })) })));
+  watchOrder(id);
+}
+const watched = new Set();
+function watchOrder(id){
+  if(!db || watched.has(id)) return;
+  watched.add(id);
+  db.ref('orders/' + id + '/status').on('value', snap => {
+    const prev = orderStatus[id];
+    orderStatus[id] = String(snap.val() || 'yangi').toLowerCase();
+    if(prev && prev !== orderStatus[id]) showToast(`Buyurtma holati: ${ORDER_ST[orderStatus[id]]?.[0] || orderStatus[id]}`);
+    if(view === 'orders') render();
+  }, () => {});
+}
+function syncCloudOrders(){
+  try{
+    if(!(tg && tg.CloudStorage && tg.isVersionAtLeast && tg.isVersionAtLeast('6.9'))) return;
+    tg.CloudStorage.getItem('em_orders', (err, val) => {
+      if(err || !val) return;
+      try{
+        const cloud = JSON.parse(val);
+        const ids = new Set(myOrders.map(o => o.id));
+        const merged = [...myOrders, ...cloud.filter(o => !ids.has(o.id))].sort((a,b)=>b.createdAt - a.createdAt).slice(0, 30);
+        myOrders = merged; try{ localStorage.setItem('em_orders', JSON.stringify(merged)); }catch(e){}
+        merged.forEach(o => watchOrder(o.id));
+        if(view === 'orders') render();
+      }catch(e){}
+    });
+    if(!store.get('em_profile', null)) tg.CloudStorage.getItem('em_profile', (err, val) => {
+      if(err || !val) return;
+      try{ const p = JSON.parse(val); localStorage.setItem('em_profile', JSON.stringify(p)); loadProfile(); if(view === 'cart') render(); }catch(e){}
+    });
+  }catch(e){}
+}
+const ORDER_ST = {
+  yangi: ["Qabul qilindi", '#2563EB', '#EAF1FF'],
+  jarayonda: ["Tayyorlanmoqda", '#B76E00', '#FFF4DB'],
+  yetkazildi: ["Yetkazildi", '#16833F', '#E8F7EE'],
+  bekor: ["Bekor qilindi", '#C62828', '#FDECEC']
+};
+function reorder(id){
+  const o = myOrders.find(x => x.id === id); if(!o) return;
+  let added = 0, missing = 0;
+  o.items.forEach(i => {
+    const p = findProduct(i.id);
+    if(!p || p.soon || stockOf(p.id) <= 0){ missing++; return; }
+    cart[p.id] = Math.min(stockOf(p.id), (cart[p.id] || 0) + i.qty); added++;
+  });
+  haptic('notify', added ? 'success' : 'error');
+  showToast(added ? (missing ? `${added} ta mahsulot qo'shildi, ${missing} tasi hozir yo'q` : "Savatga qo'shildi") : "Bu mahsulotlar hozir mavjud emas");
+  if(added) showView('cart');
+}
+function renderOrders(){
+  const el = document.getElementById('view-orders');
+  const steps = ['yangi','jarayonda','yetkazildi'];
+  if(!myOrders.length){
+    el.innerHTML = `<div class="cat-head" style="margin-bottom:14px"><h1>Buyurtmalarim</h1></div>` +
+      emptyHtml(UI.receipt, "Hozircha buyurtma yo'q", "Buyurtma berganingizdan keyin uning holatini shu yerda kuzatasiz.",
+        `<button class="btn btn-primary" onclick="openCatalog('all', true)">Xarid qilish</button>`);
+    return;
+  }
+  el.innerHTML = `<div class="cat-head" style="margin-bottom:14px"><h1>Buyurtmalarim</h1></div>` + myOrders.map(o => {
+    const st = orderStatus[o.id] || 'yangi';
+    const [label, color, bg] = ORDER_ST[st] || ORDER_ST.yangi;
+    const idx = steps.indexOf(st);
+    const d = new Date(o.createdAt);
+    const when = `${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}.${d.getFullYear()}, ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+    const count = o.items.reduce((s,i)=>s+i.qty, 0);
+    return `<div class="card" style="margin-top:0;margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+        <div><div style="font-weight:800;font-size:15px">№ ${esc(String(o.id).slice(-6).toUpperCase())}</div><div style="font-size:12.5px;color:var(--ink-3);font-weight:600;margin-top:2px">${when} · ${count} ta mahsulot</div></div>
+        <span style="background:${bg};color:${color};font-size:12px;font-weight:800;border-radius:999px;padding:5px 10px;white-space:nowrap">${label}</span>
+      </div>
+      ${st !== 'bekor' ? `<div style="display:flex;gap:6px;margin:14px 0 6px">${steps.map((s,i)=>`<div style="flex:1;height:5px;border-radius:3px;background:${i <= idx ? color : 'var(--line)'}"></div>`).join('')}</div>
+      <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;color:var(--ink-3)"><span>Qabul qilindi</span><span>Tayyorlanmoqda</span><span>Yetkazildi</span></div>` : ''}
+      <div style="margin:12px 0;font-size:13px;color:var(--ink-2);line-height:1.6">${o.items.slice(0,4).map(i=>`${esc(i.name)} × ${i.qty}`).join('<br>')}${o.items.length > 4 ? `<br><span style="color:var(--ink-3)">va yana ${o.items.length - 4} ta…</span>` : ''}</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px dashed var(--line);padding-top:12px">
+        <div style="font-weight:800;font-size:17px">${formatSom(o.total)}</div>
+        <button class="btn btn-ghost" style="height:40px;font-size:13px" onclick="reorder('${esc(o.id)}')">${UI.cart} Qayta buyurtma</button>
+      </div></div>`;
+  }).join('') + `<div class="note">Savollar bo'lsa: <a href="#" onclick="openTelegramChat(); return false;">@${esc(SHOP_CONFIG.telegramUsername)}</a></div>`;
+}
+
+/* =====================================================================
+   Aqlli qidiruv: ruscha va lotin/kirill yozuvlarini tushunadi
+   ===================================================================== */
+const SYN = {
+  'смеситель':'aralashtirgich kran','смесители':'aralashtirgich kran','smesitel':'aralashtirgich kran','кран':'kran','саморез':'samorez vint shurup','саморезы':'samorez vint shurup','samorez':'samorez vint shurup',
+  'шуруп':'shurup vint','винт':'vint','цемент':'sement','tsement':'sement','кирпич':"g'isht",'kirpich':"g'isht",'песок':'qum','pesok':'qum',
+  'краска':"bo'yoq",'kraska':"bo'yoq",'эмаль':'emal','лак':'lak','грунтовка':'grunt gruntovka','шпаклевка':'shpaklyovka','шпаклёвка':'shpaklyovka','клей':'yelim','герметик':'germetik silikon','силикон':'silikon germetik',
+  'кабель':'kabel','провод':'kabel sim','розетка':'rozetka','выключатель':"o'chirgich avtomat",'автомат':'avtomat','удлинитель':'uzaytirgich','лампа':'lampa','лампочка':'lampa','люстра':'lyustra','фонарь':'fonar','прожектор':'projektor',
+  'труба':'truba quvur','трубы':'truba quvur','сифон':'sifon','душ':'dush','унитаз':'unitaz','раковина':'rakovina','мойка':'moyka','фум':'fum','насос':'nasos','фильтр':'filtr','счетчик':'hisoblagich','счётчик':'hisoblagich',
+  'дрель':'drel','молоток':"bolg'a",'molotok':"bolg'a",'отвертка':'otvertka otvyortka','отвёртка':'otvertka otvyortka','ключ':'kalit','рулетка':"o'lchov lentasi",'болгарка':'bolgarka disk','диск':'disk','сверло':'parma','пила':'arra','генератор':'generator','компрессор':'kompressor','бетономешалка':'beton aralashtirgich',
+  'гвозди':'mix','гвоздь':'mix','дюбель':'dyubel','болт':'bolt','гайка':'gayka','анкер':'anker',
+  'перчатки':"qo'lqop",'каска':'kaska','очки':"ko'zoynak",'маска':'niqob','респиратор':'niqob','огнетушитель':"o't o'chirgich",
+  'обои':"gulqog'oz",'плитка':'plitka','ламинат':'laminat','гипсокартон':'gipsokarton','панель':'panel','утеплитель':'paxta izolyatsiya','профнастил':'profnastil','арматура':'armatura',
+  'ведро':'chelak','швабра':'mop','веник':'supurgi','метла':'supurgi','кастрюля':'qozon','казан':'qozon','термос':'termos','чайник':'choynak','весы':'tarozi',
+  'обогреватель':'isitgich','радиатор':'radiator','конвектор':'konvektor','вентилятор':'ventilyator','дверь':'eshik','окно':'deraza','замок':'qulf','ручка':'tutqich',
+  'скотч':'lenta','изолента':'izolyatsiya lenta','валик':"g'altak",'кисть':"cho'tka",'шпатель':'shpatel'
+};
+const CYR = {'а':'a','б':'b','в':'v','г':'g','д':'d','е':'e','ё':'yo','ж':'j','з':'z','и':'i','й':'y','к':'k','л':'l','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f','х':'x','ц':'ts','ч':'ch','ш':'sh','щ':'sh','ъ':'','ы':'i','ь':'','э':'e','ю':'yu','я':'ya','ў':"o'",'қ':'q','ғ':"g'",'ҳ':'h'};
+const normTxt = s => String(s || '').toLowerCase().replace(/[ʻʼ‘’`´]/g, "'").replace(/\s+/g, ' ').trim();
+const latin = s => s.replace(/[а-яёўқғҳ]/g, ch => CYR[ch] ?? ch);
+// Talaffuz bo'yicha soddalashtirish: "cement" = "tsement" = "sement", "otvyortka" = "otvertka"
+const sk = s => latin(normTxt(s)).replace(/'/g, '').replace(/ts|c/g, 's').replace(/yo|jo/g, 'e').replace(/[yj]/g, 'i').replace(/kh|h/g, 'x').replace(/w/g, 'v').replace(/(.)\1+/g, '$1');
+const SYN_SK = Object.entries(SYN).map(([k, v]) => [sk(k), v]);
+function searchMatch(p, q){
+  const hay = normTxt(p.name + ' ' + (p.desc||'') + ' ' + (p.subcat||'') + ' ' + (p.brand||'') + ' ' + ((categoryById(p.cat)||{}).name || ''));
+  const hayNoAp = hay.replace(/'/g, '');
+  const haySk = sk(hay);
+  return normTxt(q).split(' ').filter(Boolean).every(w => {
+    const ws = sk(w);
+    const opts = [w, latin(w)];
+    // ruscha so'z (kirill yoki lotin) -> o'zbekcha mahsulot nomlari
+    if(ws.length >= 3) SYN_SK.forEach(([k, v]) => { if(k.startsWith(ws) || (ws.length >= 5 && ws.startsWith(k))) opts.push(...v.split(' ')); });
+    return opts.some(o => o && (hay.includes(o) || hayNoAp.includes(o.replace(/'/g, '')) || (sk(o).length >= 3 && haySk.includes(sk(o)))));
+  });
 }
 
 /* ---------------- Qidiruv ---------------- */
@@ -1597,7 +1772,8 @@ function renderCart(){
     <div class="card">
       <h3>Aloqa ma'lumotlari</h3>
       <div class="field"><label for="custName">Ismingiz</label><input id="custName" maxlength="80" placeholder="Ism familiya" value="${esc(form.name)}" autocomplete="name"></div>
-      <div class="field"><label for="custPhone">Telefon</label><input id="custPhone" type="tel" maxlength="20" placeholder="+998 90 123 45 67" value="${esc(form.phone)}" autocomplete="tel"></div>
+      <div class="field"><label for="custPhone">Telefon</label><input id="custPhone" type="tel" maxlength="20" placeholder="+998 90 123 45 67" value="${esc(form.phone)}" autocomplete="tel">
+        ${canRequestPhone() && !form.phone ? `<button class="loc" onclick="requestPhone()">${UI.phone}<span>Telegram'dagi raqamimni yuborish</span></button>` : ''}</div>
       <div class="field"><label for="custAddress">${pickup ? "Izoh (ixtiyoriy)" : "Yetkazib berish manzili"}</label>
         <textarea id="custAddress" rows="2" maxlength="300" placeholder="${pickup ? "Masalan: ertaga 10:00 da olib ketaman" : "Tuman, ko'cha, uy, mo'ljal"}">${esc(form.address)}</textarea>
         ${!pickup ? `<button class="loc ${customerLocation ? 'ok' : ''}" id="locationBtn" onclick="shareLocation()">${UI.pin}<span id="locationBtnText">${customerLocation ? 'Joylashuv ulandi' : 'Joylashuvni yuborish (ixtiyoriy)'}</span></button>` : ''}
@@ -1686,12 +1862,13 @@ async function sendOrder(){
   }
   setSending(false);
   haptic('notify','success');
+  saveProfile(); rememberOrder(orderId, order);
   cart = {}; customerLocation = null;
   render();
   document.getElementById('view-cart').innerHTML = `<div class="cat-head" style="margin-bottom:14px"><h1>Savat</h1></div>` +
     `<div class="empty"><div class="big" style="background:#E6F5EC;color:var(--ok)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></div>
       <b style="display:block;font-size:18px;color:var(--ink);margin-bottom:6px">Buyurtma qabul qilindi!</b>Tez orada siz bilan bog'lanamiz.<br>Buyurtma raqami: <b>${esc(String(orderId).slice(-6).toUpperCase())}</b>
-      <div style="margin-top:18px"><button class="btn btn-primary" onclick="showView('home')">Bosh sahifaga</button></div></div>`;
+      <div style="margin-top:18px;display:flex;gap:10px;justify-content:center"><button class="btn btn-primary" onclick="showView('orders')">Buyurtmani kuzatish</button><button class="btn btn-ghost" onclick="showView('home')">Bosh sahifa</button></div></div>`;
   updateTgButtons();
 }
 
@@ -1718,6 +1895,9 @@ listen('content', v => { content = { banners:{}, stories:{}, videos:{}, brands:{
 window._animT = setTimeout(()=>document.body.classList.add('no-anim'), 700);
 document.addEventListener('keydown', e=>{ if(!storyOpen) return; if(e.key==='Escape') closeStory(); if(e.key==='ArrowRight') storyNext(); if(e.key==='ArrowLeft') storyPrev(); });
 registerUser();
+loadProfile();
+myOrders.forEach(o => watchOrder(o.id));
+syncCloudOrders();
 </script>
 </body>
 </html>
