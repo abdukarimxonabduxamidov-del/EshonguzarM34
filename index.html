@@ -4,8 +4,313 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-database-compat.js"></script>
+<script>
+/* =====================================================================
+   Eshonguzar M34 — umumiy katalog va sozlamalar
+   Bu fayl index.html (do'kon) va admin.html (boshqaruv) uchun YAGONA manba.
+   Mahsulot qo'shish/o'zgartirishni admin panel orqali qiling — u Firebase'ga
+   yoziladi va bu fayldagi asosiy ma'lumot ustidan qo'llanadi.
+   ===================================================================== */
+
+/* ---------- Sozlamalar ---------- */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDtAyKoU9Y1rhQcWkGeaXzDYnd6s2irLG4",
+  authDomain: "eshonguzarm34-ee120.firebaseapp.com",
+  databaseURL: "https://eshonguzarm34-ee120-default-rtdb.firebaseio.com",
+  projectId: "eshonguzarm34-ee120",
+  storageBucket: "eshonguzarm34-ee120.firebasestorage.app",
+  messagingSenderId: "777474833190",
+  appId: "1:777474833190:web:6ec125d84f6d82a8a21fe7"
+};
+
+const SHOP_CONFIG = {
+  telegramUsername: "AbdukarimxonAbduxakimovich",
+  // Do'kon manzili ("O'zim olib ketaman" tanlanganda ko'rsatiladi). Bo'sh qoldirilsa ko'rinmaydi.
+  storeAddress: "",
+  // Cloudflare Worker manzili (worker.js). Buyurtma haqida egasiga Telegram xabar yuboradi.
+  // Bo'sh bo'lsa ham buyurtma bazaga yoziladi va admin panelda ko'rinadi.
+  orderNotifyUrl: "",
+  // Admin "Asosiy sahifada" belgilamagan bo'lsa, shu mahsulotlar ko'rsatiladi
+  defaultFeaturedIds: [5, 1, 8, 10, 9]
+};
+
+/* ---------- Buyurtma holatlari ---------- */
+const STATUS_LABELS = { yangi: "Yangi", jarayonda: "Jarayonda", yetkazildi: "Yetkazildi", bekor: "Bekor qilindi" };
+
+/* ---------- Katalog ----------
+   Yangi mahsulotlarni admin paneldagi "+ Yangi mahsulot" orqali qo'shing.
+   Mahsuloti yo'q bo'limlar do'konda ko'rinmaydi. */
+const CATEGORY_GROUPS = [
+  { id: 'qurilish', name: "Qurilish va ta'mirlash" },
+  { id: 'uy', name: "Uy va xo'jalik" }
+];
+
+// Ozon "Qurilish va ta'mirlash" tuzilmasi (ozon.uz, 2026-yil dekabr)
+const CATEGORIES = [
+  { id: 'asboblar', group: 'qurilish', name: "Asboblar", icon: 'hammer' },
+  { id: 'jihozlar', group: 'qurilish', name: "Materiallar va jihozlar", icon: 'tape' },
+  { id: 'santexnika', group: 'qurilish', name: "Santexnika", icon: 'pipe' },
+  { id: 'suv', group: 'qurilish', name: "Suv ta'minoti", icon: 'pipe' },
+  { id: 'boyoq', group: 'qurilish', name: "Bo'yoq va lak materiallari", icon: 'paintcan' },
+  { id: 'pardoz', group: 'qurilish', name: "Pardozlash materiallari", icon: 'board' },
+  { id: 'materiallar', group: 'qurilish', name: "Qurilish materiallari", icon: 'cement' },
+  { id: 'eshik', group: 'qurilish', name: "Eshiklar, derazalar, zinapoyalar va butlovchi qismlar", icon: 'box' },
+  { id: 'metizlar', group: 'qurilish', name: "Mahkamlagichlar va armatura", icon: 'screw' },
+  { id: 'elektr', group: 'qurilish', name: "Elektrika", icon: 'plug' },
+  { id: 'isitish', group: 'qurilish', name: "Isitish", icon: 'heater' },
+  { id: 'ventilyatsiya', group: 'qurilish', name: "Ventilyatsiya", icon: 'fan' },
+  { id: 'gaz', group: 'qurilish', name: "Gaz ta'minoti", icon: 'pipe' },
+  { id: 'himoya', group: 'qurilish', name: "Himoya va yong'inga qarshi vositalar", icon: 'helmet' },
+  { id: 'texnika', group: 'qurilish', name: "Kuch bilan ishlaydigan qurilma va texnika", icon: 'drill' },
+  { id: 'sanoat', group: 'qurilish', name: "Sanoat uskunalari va butlovchi qismlari", icon: 'wrench' },
+  { id: 'sauna', group: 'qurilish', name: "Saunalar va hammomlar", icon: 'heater' },
+  { id: 'uylar', group: 'qurilish', name: "Tayyor uylar, hammomlar va garajlar", icon: 'brick' },
+  { id: 'oshxona', group: 'uy', name: "Oshxona buyumlari", icon: 'pan' },
+  { id: 'tozalash', group: 'uy', name: "Xo'jalik buyumlari", icon: 'broom' },
+  { id: 'saqlash', group: 'uy', name: "Buyumlarni saqlash", icon: 'box' },
+  { id: 'yoritish', group: 'uy', name: "Yoritish", icon: 'bulb' }
+];
+
+// Eski toifa ID'lari (bazada qolgan mahsulotlar uchun)
+const CATEGORY_ALIASES = { uskunalar: 'texnika' };
+function normalizeCat(id){ return CATEGORY_ALIASES[id] || id; }
+
+const PRODUCTS = [
+  { id: 1, name: "Alyuminiy qozon (5 l)", price: 185000, cat: 'oshxona', subcat: "Ovqat pishirish uchun idishlar", icon: 'pan', desc: "Ovqat pishirish uchun qalin devorli alyuminiy qozon, tez qiziydi va uzoq xizmat qiladi." },
+  { id: 2, name: "Nonlik laganda to'plami (6 dona)", price: 96000, cat: 'oshxona', subcat: "Tamaddixona idishlari", icon: 'plate', desc: "Kundalik dasturxon uchun 6 dona bir xil dizayndagi laganda to'plami." },
+  { id: 3, name: "Saqlash idishlari to'plami (5 dona)", price: 74000, cat: 'oshxona', subcat: "Oziq-ovqat mahsulotlarini saqlash", icon: 'jar', desc: "Oziq-ovqat mahsulotlarini toza va quruq saqlash uchun qopqoqli idishlar to'plami." },
+  { id: 4, name: "Uy supurgisi (dastali)", price: 34000, cat: 'tozalash', subcat: "Tozalash ishlari uchun inventarlar", icon: 'broom', desc: "Uzun dastali, qattiq tolali supurgi — pol va hovli uchun qulay." },
+  { id: 5, name: "Chelak, qopqoqli (12 l)", price: 45000, cat: 'tozalash', subcat: "Tozalash ishlari uchun inventarlar", icon: 'bucket', desc: "Mustahkam plastik chelak, qopqog'i bilan — suv tashish va tozalash uchun." },
+  { id: 6, name: "Idish yuvish cho'tkasi to'plami", price: 18000, cat: 'tozalash', subcat: "Tozalash ishlari uchun inventarlar", icon: 'brush', desc: "Turli o'lchamdagi cho'tkalar to'plami, qattiq kir va yog'ni oson tozalaydi." },
+  { id: 7, name: "Pol yuvish moppi (aylanuvchi)", price: 129000, cat: 'tozalash', subcat: "Tozalash ishlari uchun inventarlar", icon: 'mop', desc: "Aylanuvchi boshli mop, siqish tizimi bilan — polni tez va quruq tozalaydi." },
+  { id: 8, name: "Universal tozalash spreyi (750 ml)", price: 22000, cat: 'tozalash', subcat: "Tozalash ishlari uchun inventarlar", icon: 'bottle', desc: "Oshxona va hammom yuzalari uchun universal tozalovchi sprey." },
+  { id: 9, name: "Bolg'a (500 g)", price: 45000, cat: 'asboblar', subcat: "Zarbli va qo'l asboblari", icon: 'hammer', desc: "Mustahkam po'lat bolg'a, qulay dastagi bilan — uy ta'mirida asosiy vosita." },
+  { id: 10, name: "Otvertkalar to'plami (6 dona)", price: 38000, cat: 'asboblar', subcat: "Kalitlar va otvyortkalar", icon: 'wrench', desc: "Turli o'lchamdagi ploskiy va krestoviy otvertkalar to'plami." },
+  { id: 11, name: "Gayka kaliti to'plami", price: 52000, cat: 'asboblar', subcat: "Kalitlar va otvyortkalar", icon: 'wrench', desc: "Turli o'lchamdagi gayka kalitlari, xromlangan, zanglamaydigan." },
+  { id: 12, name: "O'lchov lentasi (5 m)", price: 25000, cat: 'asboblar', subcat: "O'lchov asboblari", icon: 'tape', desc: "5 metrgacha o'lchaydigan, avtomatik o'raluvchi metall lenta." },
+  { id: 13, name: "Elektr drel", price: 420000, cat: 'asboblar', subcat: "Elektr asboblar", icon: 'drill', desc: "Kuchli elektr drel, yog'och va devor uchun turli nasadka bilan ishlaydi." },
+  { id: 15, name: "Rozetka (ikki knopkali)", price: 22000, cat: 'elektr', subcat: "Rozetkalar, vilkalar va o'chirgichlar", icon: 'plug', desc: "Ikki knopkali devor rozetkasi, uy va ofis uchun mos." },
+  { id: 16, name: "Elektr kabeli 2x1.5 (metriga)", price: 6000, cat: 'elektr', subcat: "Kabellar va simlar", icon: 'plug', desc: "Mis o'zakli 2x1.5 mm elektr kabeli, metrga sotiladi." },
+  { id: 24, name: "Avtomat vyklyuchatel (16A)", price: 32000, cat: 'elektr', subcat: "Avtomatika", icon: 'plug', desc: "Elektr tarmog'ini himoya qiluvchi 16A avtomat vyklyuchatel." },
+  { id: 25, name: "Uzaytirgich (5 kolodkali)", price: 48000, cat: 'elektr', subcat: "Rozetkalar, vilkalar va o'chirgichlar", icon: 'plug', desc: "5 ta rozetkali, 3 metr kabelli uzaytirgich, himoya qopqog'i bilan." },
+  { id: 14, name: "LED lampa (9W)", price: 15000, cat: 'yoritish', subcat: "Lampochkalar", icon: 'bulb', desc: "Kam quvvat sarflaydigan, yorug' LED lampa — uzoq xizmat qiladi." },
+  { id: 39, name: "Lyustra (3 lampali)", price: 145000, cat: 'yoritish', subcat: "O'rnatiladigan yoritgichlar", icon: 'bulb', desc: "3 lampali, zamonaviy dizayndagi shift lyustrasi." },
+  { id: 40, name: "Qo'l fonarigi (quvvatli)", price: 42000, cat: 'yoritish', subcat: "Favqulodda uchun yoritgich", icon: 'bulb', desc: "Quvvatli, uzoq masofani yoritadigan qayta zaryadlanuvchi fonarik." },
+  { id: 17, name: "Plastik suv trubasi 1/2\" (metriga)", price: 12000, cat: 'suv', subcat: "Quvurlar va suv ta'minoti", icon: 'pipe', desc: "Ichimlik suvi tizimlari uchun mustahkam plastik truba, metrga sotiladi." },
+  { id: 27, name: "Kanalizatsiya trubasi 50mm (metriga)", price: 18000, cat: 'suv', subcat: "Drenaj va kanalizatsiya", icon: 'pipe', desc: "Kanalizatsiya tizimlari uchun 50mm diametrli plastik truba." },
+  { id: 26, name: "Aralashtirgich kran (oshxona uchun)", price: 145000, cat: 'santexnika', subcat: "Aralashtirgichlar (smesitellar) va butlovchi qismlar", icon: 'pipe', desc: "Oshxona rakovinasi uchun issiq-sovuq suv aralashtirgich krani." },
+  { id: 28, name: "Sifon (rakovina uchun)", price: 35000, cat: 'suv', subcat: "Drenaj va kanalizatsiya", icon: 'pipe', desc: "Rakovina ostiga o'rnatiladigan plastik sifon, hidni to'sadi." },
+  { id: 18, name: "Santexnika lentasi (FUM)", price: 5000, cat: 'suv', subcat: "Santexnika materiallari", icon: 'pipe', desc: "Truba ulanishlarini germetiklash uchun FUM lenta." },
+  { id: 41, name: "Elektr isitgich (500W)", price: 210000, cat: 'isitish', subcat: "Isitish konvektorlari", icon: 'heater', desc: "Kichik xonalar uchun qulay, tez isitadigan 500W elektr isitgich." },
+  { id: 42, name: "Konvektor isitgich (1500W)", price: 480000, cat: 'isitish', subcat: "Isitish konvektorlari", icon: 'heater', desc: "Kuchli 1500W konvektor, katta xonalarni tez va bir tekis isitadi." },
+  { id: 43, name: "Devor ventilyatori (100mm)", price: 65000, cat: 'ventilyatsiya', subcat: "Ventilyatorlar va shamollatish deflektorlari", icon: 'fan', desc: "Hammom va oshxona uchun 100mm devor ventilyatori, sokin ishlaydi." },
+  { id: 44, name: "Shamollatish panjarasi (universal)", price: 25000, cat: 'ventilyatsiya', subcat: "Shamollatish uskunalari", icon: 'fan', desc: "Ventilyatsiya kanallari uchun universal plastik panjara." },
+  { id: 19, name: "Devor bo'yog'i, akril (3 l)", price: 95000, cat: 'boyoq', subcat: "Bo'yoqlar", icon: 'paintcan', desc: "Ichki devor uchun hidsiz, tez quriydigan akril bo'yoq." },
+  { id: 29, name: "Grunt (singdiruvchi bo'yoq, 5 l)", price: 68000, cat: 'boyoq', subcat: "Astarlar (gruntovka)", icon: 'paintcan', desc: "Devorni bo'yashdan oldin ishlov berish uchun singdiruvchi grunt." },
+  { id: 20, name: "Bo'yoq g'altagi to'plami", price: 28000, cat: 'asboblar', subcat: "Bo'yash va pardozlash uchun asboblar", icon: 'roller', desc: "Turli o'lchamdagi g'altak va cho'tkalar to'plami." },
+  { id: 21, name: "Shpaklyovka (1 kg)", price: 15000, cat: 'materiallar', subcat: "Qurilish aralashmalari", icon: 'trowel', desc: "Devordagi darz va notekisliklarni tekislash uchun shpaklyovka." },
+  { id: 22, name: "Shpatel (metall, 100 mm)", price: 18000, cat: 'asboblar', subcat: "Bo'yash va pardozlash uchun asboblar", icon: 'trowel', desc: "Shpaklyovka va gips bilan ishlash uchun metall shpatel." },
+  { id: 23, name: "Saqlash qutisi (plastik, 20 l)", price: 47000, cat: 'saqlash', subcat: "Quti, savat va konteynerlar", icon: 'box', desc: "Uy buyumlarini tartibli saqlash uchun qopqoqli plastik quti." },
+  { id: 45, name: "Plastik konteynerlar to'plami (3 dona)", price: 38000, cat: 'saqlash', subcat: "Quti, savat va konteynerlar", icon: 'box', desc: "Turli o'lchamdagi 3 dona shaffof saqlash konteyneri." },
+  { id: 30, name: "Sement (Portland, 50 kg)", price: 62000, cat: 'materiallar', subcat: "Qurilish aralashmalari", icon: 'cement', desc: "Qurilish va ta'mirlash ishlari uchun sifatli Portland sementi." },
+  { id: 33, name: "Qum (1 tonna)", price: 220000, cat: 'materiallar', subcat: "Qurilish aralashmalari", icon: 'cement', desc: "Beton va shtukaturka aralashmasi uchun tozalangan qum." },
+  { id: 31, name: "Silikat g'isht (100 dona)", price: 480000, cat: 'materiallar', subcat: "Qoplama materiallari", icon: 'brick', desc: "Devor qurish uchun mustahkam silikat g'isht, 100 dona." },
+  { id: 32, name: "Gipsokarton list (1.2x2.5 m)", price: 95000, cat: 'materiallar', subcat: "Qoplama materiallari", icon: 'board', desc: "Devor va shift uchun standart o'lchamdagi gipsokarton list." },
+  { id: 34, name: "Yog'och taxta (4m, qarag'ay)", price: 78000, cat: 'materiallar', subcat: "Qoplama materiallari", icon: 'board', desc: "Qurilish ishlari uchun qarag'ay yog'ochidan tayyorlangan taxta." },
+  { id: 35, name: "Mix (100x4mm, 1 kg)", price: 16000, cat: 'metizlar', subcat: "Mahkamlash buyumlari va metizlar", icon: 'nail', desc: "Yog'och konstruksiyalar uchun 100x4mm o'lchamdagi mix, 1 kg." },
+  { id: 36, name: "Yog'och vinti to'plami (100 dona)", price: 22000, cat: 'metizlar', subcat: "Mahkamlash buyumlari va metizlar", icon: 'screw', desc: "Turli o'lchamdagi yog'och vintlari, 100 donalik to'plam." },
+  { id: 37, name: "Bolt-gayka to'plami (assorti)", price: 34000, cat: 'metizlar', subcat: "Mahkamlash buyumlari va metizlar", icon: 'screw', desc: "Turli o'lchamdagi bolt va gaykalar assorti to'plami." },
+  { id: 38, name: "Dyubel-mix to'plami (50 dona)", price: 19000, cat: 'metizlar', subcat: "Mahkamlash buyumlari va metizlar", icon: 'screw', desc: "Devorga mahkamlash uchun dyubel-mix to'plami, 50 dona." },
+  { id: 46, name: "Ish qo'lqoplari (5 juft)", price: 28000, cat: 'himoya', subcat: "Qo'llarni himoya qilish", icon: 'glove', desc: "Qurilish ishlari uchun mustahkam, sirpanmaydigan ish qo'lqoplari." },
+  { id: 47, name: "Chang niqobi (10 dona)", price: 22000, cat: 'himoya', subcat: "Nafas olish tizimini himoya qilish", icon: 'mask', desc: "Chang va zarrachalardan himoya qiluvchi bir martalik niqoblar, 10 dona." },
+  { id: 48, name: "Himoya ko'zoynagi", price: 18000, cat: 'himoya', subcat: "Ko'zni himoya qilish", icon: 'goggles', desc: "Kesish va parmalash ishlarida ko'zni himoya qiluvchi shaffof ko'zoynak." },
+  { id: 49, name: "Qurilish kaskasi", price: 45000, cat: 'himoya', subcat: "Qurilish kaskalari", icon: 'helmet', desc: "Qurilish maydonida boshni zarbalardan himoya qiluvchi mustahkam kaska." },
+  // ---- Namuna mahsulotlar (har bir bo'limga bittadan; narxlar taxminiy) ----
+  { id: 200, name: "Pnevmatik gaykovyort (1/2\")", price: 650000, cat: 'asboblar', subcat: "Pnevmouskunalar", icon: 'drill', desc: "Siqilgan havo bilan ishlaydi, g'ildirak gaykalarini tez buraydi.", sample: true },
+  { id: 201, name: "Payvandlash invertori (200A)", price: 1350000, cat: 'asboblar', subcat: "Payvandlash uskunalari", icon: 'drill', desc: "Uy va ustaxona uchun ixcham invertor, 2–4 mm elektrodlar bilan ishlaydi.", sample: true },
+  { id: 202, name: "Elektr kavsharlagich (60W)", price: 85000, cat: 'asboblar', subcat: "Kavsharlash uskunalari", icon: 'wrench', desc: "Simlar va mayda detallarni kavsharlash uchun, almashtiriladigan uchi bilan.", sample: true },
+  { id: 203, name: "Qo'l arrasi, yog'och uchun (450 mm)", price: 65000, cat: 'asboblar', subcat: "Kesish va arralash asboblari", icon: 'hammer', desc: "Chiniqtirilgan tishli, qulay rezina dastali arra.", sample: true },
+  { id: 204, name: "Montaj to'pponchasi (silikon uchun)", price: 35000, cat: 'asboblar', subcat: "Montaj va mahkamlash asboblari", icon: 'wrench', desc: "Silikon va germetik tubalarini siqib chiqarish uchun.", sample: true },
+  { id: 205, name: "Slesarlik iskanjasi (100 mm)", price: 180000, cat: 'asboblar', subcat: "Slesarlik asboblari", icon: 'wrench', desc: "Stolga mahkamlanadigan cho'yan iskanja, buraluvchi asosli.", sample: true },
+  { id: 206, name: "Plitka kesgich (600 mm)", price: 320000, cat: 'asboblar', subcat: "Maxsus asboblar", icon: 'hammer', desc: "Kafel va keramogranitni tekis kesish uchun qo'lda ishlaydigan moslama.", sample: true },
+  { id: 207, name: "Universal asboblar to'plami (108 dona)", price: 540000, cat: 'asboblar', subcat: "Asboblar to'plami", icon: 'wrench', desc: "Kalitlar, golovkalar va otvyortkalar — plastik chemodanda.", sample: true },
+  { id: 208, name: "Drel uchun akkumulyator (18V, 2 Ah)", price: 290000, cat: 'asboblar', subcat: "Ehtiyot qismlar va aksessuarlar", icon: 'plug', desc: "Ko'pgina 18V akkumulyatorli asboblarga mos Li-ion batareya.", sample: true },
+  { id: 209, name: "Asboblar qutisi (plastik, 19\")", price: 120000, cat: 'asboblar', subcat: "Ustaxona uchun uskunalar", icon: 'box', desc: "Olinadigan tokchali, metall qulfli mustahkam quti.", sample: true },
+  { id: 210, name: "Bita to'plami (32 dona)", price: 75000, cat: 'jihozlar', subcat: "Osnastka", icon: 'screw', desc: "Shurupovert uchun turli shlitsli bitalar va magnitli ushlagich.", sample: true },
+  { id: 211, name: "Beton uchun parma to'plami (5 dona, 5–10 mm)", price: 55000, cat: 'jihozlar', subcat: "Drellar, o'ymakorlar va shurup buragichlar uchun", icon: 'drill', desc: "Pobedit uchli parmalar, zarbli drel uchun.", sample: true },
+  { id: 212, name: "Metall kesish diski (125 mm)", price: 12000, cat: 'jihozlar', subcat: "Doiralar va disklar", icon: 'tape', desc: "Bolgarka uchun abraziv kesuvchi disk, qalinligi 1 mm.", sample: true },
+  { id: 213, name: "Silliqlash qog'ozi to'plami (10 dona, P80–P240)", price: 28000, cat: 'jihozlar', subcat: "Silliqlash mashinalari uchun", icon: 'tape', desc: "Lentali va tebranma silliqlash mashinalari uchun.", sample: true },
+  { id: 214, name: "Montaj ko'pigi (750 ml)", price: 48000, cat: 'jihozlar', subcat: "Ta'mirlash uchun", icon: 'bottle', desc: "Eshik va derazalarni o'rnatishda bo'shliqlarni to'ldirish uchun.", sample: true },
+  { id: 215, name: "Oshxona moykasi, zanglamaydigan po'lat (50×60)", price: 680000, cat: 'santexnika', subcat: "Oshxona lavabolari", icon: 'pipe', desc: "Bitta chuqur kosali, sifon bilan to'liq komplekt.", sample: true },
+  { id: 216, name: "Fayans rakovina (55 sm)", price: 420000, cat: 'santexnika', subcat: "Rakovinalar, yuvinish havzalari va pedestallar", icon: 'pipe', desc: "Devorga o'rnatiladigan oq fayans rakovina, mahkamlagichlari bilan.", sample: true },
+  { id: 217, name: "Dush kabinasi (90×90, burchakli)", price: 3900000, cat: 'santexnika', subcat: "Dush va dush kabinalari", icon: 'pipe', desc: "Shisha eshikli, poddoni bilan yig'iladigan kabina.", sample: true },
+  { id: 218, name: "Dush to'plami (lyeyka, shlang, ushlagich)", price: 165000, cat: 'santexnika', subcat: "Dush uchun qurilmalar", icon: 'pipe', desc: "Uch rejimli lyeyka va 1,5 m metall shlang.", sample: true },
+  { id: 219, name: "Unitaz-kompakt (bachok bilan)", price: 1450000, cat: 'santexnika', subcat: "Hojatxonalar va o'rnatish", icon: 'pipe', desc: "Gorizontal chiqishli, ikki rejimli yuvish tugmasi.", sample: true },
+  { id: 220, name: "Akril vanna (170×70)", price: 2600000, cat: 'santexnika', subcat: "Vannalar va butlovchi qismlar", icon: 'pipe', desc: "Oyoqlari va sifoni bilan, oq akril.", sample: true },
+  { id: 221, name: "Bachok armaturasi (universal)", price: 95000, cat: 'santexnika', subcat: "Santexnika armaturasi va aksessuarlari", icon: 'pipe', desc: "Kiritish va to'kish klapanlari to'plami.", sample: true },
+  { id: 222, name: "Hammom aksessuarlari to'plami (4 dona)", price: 210000, cat: 'santexnika', subcat: "Santexnika to'plamlari", icon: 'pipe', desc: "Sovun idishi, stakan, sochiq ilgich va qog'oz ushlagich.", sample: true },
+  { id: 223, name: "Magistral suv filtri (1/2\")", price: 185000, cat: 'suv', subcat: "Suvni tozalash va filtrlash", icon: 'pipe', desc: "Kirish quvuriga o'rnatiladi, almashtiriladigan kartrij bilan.", sample: true },
+  { id: 224, name: "Sharli kran (1/2\", latun)", price: 45000, cat: 'suv', subcat: "Yopish va boshqarish klapanlari", icon: 'pipe', desc: "To'liq ochiladigan, kapalak dastali latun kran.", sample: true },
+  { id: 225, name: "Bosim kamaytirgich (1/2\")", price: 240000, cat: 'suv', subcat: "Xavfsizlik armaturasi", icon: 'pipe', desc: "Suv tarmog'idagi bosimni sozlash va barqarorlashtirish uchun.", sample: true },
+  { id: 226, name: "Suv hisoblagichi (sovuq suv, 1/2\")", price: 150000, cat: 'suv', subcat: "Suv hisoblagichlari va o'rnatish to'plamlari", icon: 'pipe', desc: "Ulash fitinglari bilan, plombalashga tayyor.", sample: true },
+  { id: 227, name: "Gidroakkumulyator (24 l)", price: 650000, cat: 'suv', subcat: "Gidroakkumulyatorlar", icon: 'pipe', desc: "Nasos stansiyasi uchun membranali bak.", sample: true },
+  { id: 228, name: "Revizion lyuk (30×30, plastik)", price: 45000, cat: 'suv', subcat: "Revizion lyuklar", icon: 'box', desc: "Quvurlar va hisoblagichlarga kirish uchun devor lyugi.", sample: true },
+  { id: 229, name: "Polipropilen quvur payvandlagichi (800W)", price: 420000, cat: 'suv', subcat: "Quvur asboblari", icon: 'drill', desc: "20–63 mm nasadkalar to'plami bilan.", sample: true },
+  { id: 230, name: "Santexnika silikon germetigi (280 ml)", price: 38000, cat: 'boyoq', subcat: "Yelim va germetiklar", icon: 'bottle', desc: "Oq, mog'orga chidamli — vanna va oshxona uchun.", sample: true },
+  { id: 231, name: "Rang berilgan devor bo'yog'i (2,5 l)", price: 125000, cat: 'boyoq', subcat: "Rang berilgan bo'yoq", icon: 'paintcan', desc: "Tanlangan rangda tayyorlangan ichki devor bo'yog'i.", sample: true },
+  { id: 232, name: "PF-115 emal, oq (0,9 kg)", price: 42000, cat: 'boyoq', subcat: "Emallar", icon: 'paintcan', desc: "Metall va yog'och yuzalar uchun yaltiroq emal.", sample: true },
+  { id: 233, name: "Parket laki (1 l)", price: 85000, cat: 'boyoq', subcat: "Qurilish laki", icon: 'paintcan', desc: "Yarim mat, ishqalanishga chidamli lak.", sample: true },
+  { id: 234, name: "Aerozol bo'yoq, qora (400 ml)", price: 32000, cat: 'boyoq', subcat: "Aerozol bo'yoqlar", icon: 'bottle', desc: "Tez quriydi, metall, yog'och va plastik uchun.", sample: true },
+  { id: 235, name: "Yog'och uchun moy (0,75 l)", price: 110000, cat: 'boyoq', subcat: "Yog'och uchun qoplamalar", icon: 'paintcan', desc: "Tabiiy ko'rinishni saqlab, namlikdan himoya qiladi.", sample: true },
+  { id: 236, name: "Yog'och antiseptigi (1 l)", price: 55000, cat: 'boyoq', subcat: "Shimdiruvchi tarkiblar (propitka)", icon: 'paintcan', desc: "Chirish, mog'or va hasharotlardan himoya.", sample: true },
+  { id: 237, name: "Erituvchi 646 (0,5 l)", price: 18000, cat: 'boyoq', subcat: "Erituvchilar va tozalagichlar", icon: 'bottle', desc: "Bo'yoq va emallarni suyultirish, asboblarni yuvish uchun.", sample: true },
+  { id: 238, name: "Koler pasta (100 ml)", price: 15000, cat: 'boyoq', subcat: "Kolerlar (rang beruvchilar)", icon: 'paintcan', desc: "Oq bo'yoqqa kerakli rang berish uchun.", sample: true },
+  { id: 239, name: "Bo'yoq uchun antimog'or qo'shimcha (0,5 l)", price: 35000, cat: 'boyoq', subcat: "Lak-bo'yoq uchun qo'shimchalar", icon: 'bottle', desc: "Nam xonalarda mog'or paydo bo'lishining oldini oladi.", sample: true },
+  { id: 240, name: "Bo'yoqchi lentasi (48 mm × 50 m)", price: 18000, cat: 'boyoq', subcat: "Bo'yoqchi lentalari", icon: 'tape', desc: "Bo'yashda yuzalarni to'sish uchun, iz qoldirmaydi.", sample: true },
+  { id: 241, name: "Mebel uchun restavratsiya markeri", price: 25000, cat: 'boyoq', subcat: "Restavratsiya uchun materiallar", icon: 'brush', desc: "Mebeldagi tirnalgan joylarni yashirish uchun.", sample: true },
+  { id: 242, name: "Ranglar veeri (katalog)", price: 60000, cat: 'boyoq', subcat: "Rang kataloglari, testerlar va to'plamlar", icon: 'paintcan', desc: "Bo'yoq rangini tanlash uchun namunalar katalogi.", sample: true },
+  { id: 243, name: "Flizelin gulqog'oz (1,06×10 m)", price: 185000, cat: 'pardoz', subcat: "Gulqog'ozlar va yordamchi materiallar", icon: 'board', desc: "Bo'yash mumkin bo'lgan, zich flizelin asosli gulqog'oz.", sample: true },
+  { id: 244, name: "Laminat, 33-sinf (1 m²)", price: 95000, cat: 'pardoz', subcat: "Pol uchun qoplamalar", icon: 'board', desc: "Namlikka chidamli, qulfli ulanadigan laminat.", sample: true },
+  { id: 245, name: "PVX devor paneli (25 sm × 3 m)", price: 38000, cat: 'pardoz', subcat: "Devor panellari", icon: 'board', desc: "Hammom va koridor uchun yuviladigan panel.", sample: true },
+  { id: 246, name: "O'zi yopishadigan plyonka, yog'och rangi (0,45×8 m)", price: 55000, cat: 'pardoz', subcat: "O'zi yopishadigan plyonka", icon: 'board', desc: "Mebel va eshiklarni yangilash uchun.", sample: true },
+  { id: 247, name: "Keramogranit (60×60, 1 m²)", price: 145000, cat: 'pardoz', subcat: "Plitkalar va keramogranit", icon: 'board', desc: "Pol uchun mat keramogranit plitka.", sample: true },
+  { id: 248, name: "Dekorativ gips toshi (1 m²)", price: 120000, cat: 'pardoz', subcat: "Pardozbop g'isht va tosh", icon: 'brick', desc: "Devorni tabiiy tosh ko'rinishida pardozlash uchun.", sample: true },
+  { id: 249, name: "Shift plintusi, poliuretan (2 m)", price: 35000, cat: 'pardoz', subcat: "Dekor va lepnina", icon: 'board', desc: "Bo'yash mumkin bo'lgan naqshli plintus.", sample: true },
+  { id: 250, name: "Armstrong shift plitasi (60×60)", price: 22000, cat: 'pardoz', subcat: "Osma shiftlar va butlovchi qismlar", icon: 'board', desc: "Osma shift tizimi uchun mineral plita.", sample: true },
+  { id: 251, name: "Mebel mumi (rang tanlash bilan)", price: 20000, cat: 'pardoz', subcat: "Mebel uchun to'ldiruvchi materiallar", icon: 'brush', desc: "Laminat va mebeldagi tirnalishlarni to'ldirish uchun.", sample: true },
+  { id: 252, name: "Serpyanka lentasi (50 mm × 45 m)", price: 20000, cat: 'pardoz', subcat: "Mustahkamlovchi lentalar", icon: 'tape', desc: "Gipsokarton choklarini mustahkamlash uchun to'r lenta.", sample: true },
+  { id: 253, name: "Mineral paxta (50 mm, 6 m²)", price: 180000, cat: 'materiallar', subcat: "Izolyatsiya qoplamalari va materiallari", icon: 'board', desc: "Devor va tomni issiqlik va tovushdan izolyatsiya qilish uchun.", sample: true },
+  { id: 254, name: "Profnastil S-10 (1 list, 2 m)", price: 165000, cat: 'materiallar', subcat: "Tom yopish va butlovchi qismlar", icon: 'board', desc: "Rux bilan qoplangan, tom va devor uchun.", sample: true },
+  { id: 255, name: "Tom novi, plastik (3 m)", price: 95000, cat: 'materiallar', subcat: "Drenaj tizimlari", icon: 'pipe', desc: "Yomg'ir suvini tomdan olib ketish uchun.", sample: true },
+  { id: 256, name: "Armatura A500, 12 mm (1 metr)", price: 14000, cat: 'materiallar', subcat: "Metall prokat va metall konstruksiyalar", icon: 'cement', desc: "Beton konstruksiyalarni mustahkamlash uchun.", sample: true },
+  { id: 257, name: "Ichki eshik, MDF (80×200)", price: 1250000, cat: 'eshik', subcat: "Eshiklar", icon: 'box', desc: "Qutisi va nalichniklari bilan, ko'tarib o'rnatishga tayyor.", sample: true },
+  { id: 258, name: "Eshik tutqichi (rozetkali, to'plam)", price: 120000, cat: 'eshik', subcat: "Tutqichlar, qulflar va furnitura", icon: 'wrench', desc: "Ichki eshiklar uchun xromlangan tutqich.", sample: true },
+  { id: 259, name: "Simsiz eshik qo'ng'irog'i", price: 95000, cat: 'eshik', subcat: "Eshik qo'ng'iroqlari va butlovchi qismlar", icon: 'plug', desc: "Batareyali tugma, 36 xil ohang.", sample: true },
+  { id: 260, name: "Plastik deraza (1200×1400, ikki tabaqali)", price: 2400000, cat: 'eshik', subcat: "Derazalar", icon: 'box', desc: "Ikki kamerali paket, ochiladigan tabaqa bilan.", sample: true },
+  { id: 261, name: "Deraza tutqichi (plastik derazalar uchun)", price: 35000, cat: 'eshik', subcat: "Deraza va eshiklar uchun aksessuarlar", icon: 'wrench', desc: "Oq rangli, universal o'lchamli.", sample: true },
+  { id: 262, name: "Rulonli parda (80×170)", price: 150000, cat: 'eshik', subcat: "Rulonli panjurlar (rolstavnilar)", icon: 'box', desc: "Derazaga o'rnatiladigan matoli rulonli parda.", sample: true },
+  { id: 263, name: "Polikarbonat soyabon (1,2×1 m)", price: 650000, cat: 'eshik', subcat: "Ayvon va soyabonlar", icon: 'board', desc: "Eshik ustiga o'rnatiladigan tayyor soyabon.", sample: true },
+  { id: 264, name: "Zina pog'onasi, qarag'ay (90 sm)", price: 120000, cat: 'eshik', subcat: "Qavatlararo zinapoyalar va butlovchi qismlar", icon: 'board', desc: "Sayqallangan yog'och pog'ona.", sample: true },
+  { id: 265, name: "Mebel petlyasi, yumshoq yopiladigan (2 dona)", price: 30000, cat: 'metizlar', subcat: "Mebel uchun aksessuarlar va butlovchi qismlar", icon: 'screw', desc: "Shkaf eshiklari uchun shovqinsiz petlya.", sample: true },
+  { id: 266, name: "Po'lat tros (5 mm, 10 m)", price: 60000, cat: 'metizlar', subcat: "Takelaj", icon: 'screw', desc: "Ruxlangan tros, qisqichlari bilan.", sample: true },
+  { id: 267, name: "Temir naqshli panjara elementi", price: 45000, cat: 'metizlar', subcat: "Temir naqshli (kovka) elementlar", icon: 'screw', desc: "Darvoza va panjaralarni bezash uchun.", sample: true },
+  { id: 268, name: "Hisoblagich uchun plomba to'plami (50 dona)", price: 35000, cat: 'metizlar', subcat: "Plombalash va muhrlash", icon: 'screw', desc: "Raqamlangan plastik plombalar.", sample: true },
+  { id: 269, name: "Neodim magnit to'plami (10 dona, 10×3 mm)", price: 25000, cat: 'metizlar', subcat: "Neodim magnitlari", icon: 'screw', desc: "Kuchli kichik magnitlar.", sample: true },
+  { id: 270, name: "Joker profili (2 m)", price: 85000, cat: 'metizlar', subcat: "Joker tizimi", icon: 'board', desc: "Tokcha va stendlar yig'ish uchun modulli profil.", sample: true },
+  { id: 271, name: "Konteyner qulfi (osma, po'lat)", price: 75000, cat: 'metizlar', subcat: "Konteyner jihozlari", icon: 'screw', desc: "Konteyner va ombor eshiklari uchun mustahkam qulf.", sample: true },
+  { id: 272, name: "Pochta qutisi (metall, qulfli)", price: 110000, cat: 'metizlar', subcat: "Pochta qutilari", icon: 'box', desc: "Ko'chaga o'rnatiladigan bo'yalgan metall quti.", sample: true },
+  { id: 273, name: "Kabel kanali (25×16 mm, 2 m)", price: 12000, cat: 'elektr', subcat: "Kabel tizimlari", icon: 'plug', desc: "Simlarni devor bo'ylab yopiq o'tkazish uchun.", sample: true },
+  { id: 274, name: "Avtomatlar qutisi (12 modul)", price: 95000, cat: 'elektr', subcat: "Taqsimlash shchitlari va qutilari", icon: 'plug', desc: "Ochiq o'rnatiladigan plastik shchit.", sample: true },
+  { id: 275, name: "Kuchlanish stabilizatori (2 kVt)", price: 850000, cat: 'elektr', subcat: "Kuchlanish stabilizatorlari", icon: 'plug', desc: "Maishiy texnikani kuchlanish sakrashlaridan himoya qiladi.", sample: true },
+  { id: 276, name: "Modulli kontaktor (25A)", price: 165000, cat: 'elektr', subcat: "Kommutatsiya uskunalari", icon: 'plug', desc: "Elektr zanjirlarini masofadan ulash uchun.", sample: true },
+  { id: 277, name: "Pasaytiruvchi transformator (220/12V, 100W)", price: 180000, cat: 'elektr', subcat: "Transformatorlar", icon: 'plug', desc: "Past kuchlanishli yoritish uchun.", sample: true },
+  { id: 278, name: "Termousadka trubkalar to'plami (100 dona)", price: 35000, cat: 'elektr', subcat: "Izolyatsiya materiallari", icon: 'tape', desc: "Simlar ulanishini izolyatsiya qilish uchun.", sample: true },
+  { id: 279, name: "Quyosh paneli (100W)", price: 950000, cat: 'elektr', subcat: "Quyosh panellari", icon: 'plug', desc: "Monokristall panel, hovli va dala hovli uchun.", sample: true },
+  { id: 280, name: "Alyuminiy radiator (10 seksiya)", price: 1300000, cat: 'isitish', subcat: "Radiatorlar", icon: 'heater', desc: "Markazlashgan va avtonom isitish uchun.", sample: true },
+  { id: 281, name: "Elektr sochiq quritgich (50×80)", price: 650000, cat: 'isitish', subcat: "Sochiq quritgichlar", icon: 'heater', desc: "Zanglamaydigan po'lat, termostatli.", sample: true },
+  { id: 282, name: "Elektr issiq pol to'plami (2 m²)", price: 720000, cat: 'isitish', subcat: "Issiq pollar", icon: 'heater', desc: "Plitka ostiga yotqiziladigan isitish to'shamasi.", sample: true },
+  { id: 283, name: "Elektr kamin (olov effekti bilan)", price: 1800000, cat: 'isitish', subcat: "Kaminlar va portallar", icon: 'heater', desc: "Ikki rejimli isitish, pultli.", sample: true },
+  { id: 284, name: "Elektr issiqlik pushkasi (3 kVt)", price: 780000, cat: 'isitish', subcat: "Issiqlik pushkalari va aksessuarlari", icon: 'heater', desc: "Garaj va ustaxonalarni tez isitish uchun.", sample: true },
+  { id: 285, name: "Quvur isitish kabeli (5 m)", price: 260000, cat: 'isitish', subcat: "Isitish kabellari", icon: 'plug', desc: "Quvurlarni muzlashdan himoya qiladi.", sample: true },
+  { id: 286, name: "Pech eshikchasi (cho'yan)", price: 180000, cat: 'isitish', subcat: "Pechlar va butlovchi qismlar", icon: 'heater', desc: "Pech va o'choqlar uchun olovga chidamli eshikcha.", sample: true },
+  { id: 287, name: "Qozon uchun sirkulyatsiya nasosi (25/60)", price: 750000, cat: 'isitish', subcat: "Qozon qismlari", icon: 'pipe', desc: "Isitish tizimida issiq suvni aylantirib turadi.", sample: true },
+  { id: 288, name: "Xona termostati (mexanik)", price: 220000, cat: 'isitish', subcat: "Sensorlar va regulyatorlar", icon: 'plug', desc: "Qozonni xona haroratiga qarab boshqaradi.", sample: true },
+  { id: 289, name: "Antifriz issiqlik tashuvchi (10 kg)", price: 210000, cat: 'isitish', subcat: "Issiqlik tashuvchilar, yuvish va germetiklash", icon: 'bottle', desc: "−30 °C gacha muzlamaydigan isitish suyuqligi.", sample: true },
+  { id: 290, name: "Mayevskiy krani (1/2\")", price: 15000, cat: 'isitish', subcat: "Isitish tizimlari elementlari", icon: 'pipe', desc: "Radiatordan havoni chiqarish uchun.", sample: true },
+  { id: 291, name: "Radiator uchun ekran (60×90)", price: 260000, cat: 'isitish', subcat: "Aksessuarlar", icon: 'heater', desc: "Radiatorni yopib turuvchi dekorativ panjara.", sample: true },
+  { id: 292, name: "Mo'ri quvuri, zanglamaydigan po'lat (115 mm, 1 m)", price: 240000, cat: 'ventilyatsiya', subcat: "Mo'rilar (baca) va butlovchi qismlar", icon: 'fan', desc: "Pech va qozon mo'risi uchun.", sample: true },
+  { id: 293, name: "Teskari klapan (100 mm)", price: 35000, cat: 'ventilyatsiya', subcat: "Komponentlar va ehtiyot qismlar", icon: 'fan', desc: "Ventilyatsiyadan havoning qaytishini to'sadi.", sample: true },
+  { id: 294, name: "Gaz shlangi, silfonli (1/2\", 1 m)", price: 65000, cat: 'gaz', subcat: "", icon: 'pipe', desc: "Gaz plitasi va qozonni ulash uchun.", sample: true },
+  { id: 295, name: "Himoya naushniklari", price: 85000, cat: 'himoya', subcat: "Eshitish a'zolarini himoya qilish", icon: 'helmet', desc: "Shovqinli ishlar uchun quloqni himoya qiladi.", sample: true },
+  { id: 296, name: "Ish botinkasi (metall burunli)", price: 380000, cat: 'himoya', subcat: "Oyoqlarni himoya qilish", icon: 'helmet', desc: "Zarbga chidamli, sirpanmaydigan taglikli.", sample: true },
+  { id: 297, name: "Kimyoviy himoya qo'lqoplari (nitril)", price: 30000, cat: 'himoya', subcat: "Kimyoviy himoya", icon: 'glove', desc: "Kislota, ishqor va moylarga chidamli.", sample: true },
+  { id: 298, name: "Sug'urta kamari (to'liq)", price: 450000, cat: 'himoya', subcat: "Balandlikda ishlash uchun sug'urta", icon: 'helmet', desc: "Balandlikda ishlash uchun karabinli kamar.", sample: true },
+  { id: 299, name: "O't o'chirgich OP-4 (kukunli)", price: 220000, cat: 'himoya', subcat: "Yong'in uskunalari", icon: 'bottle', desc: "Uy, ofis va avtomobil uchun.", sample: true },
+  { id: 300, name: "Ogohlantiruvchi lenta (qizil-oq, 200 m)", price: 45000, cat: 'himoya', subcat: "Ogohlantiruvchi to'siqlar", icon: 'tape', desc: "Xavfli hududlarni belgilash uchun.", sample: true },
+  { id: 301, name: "Benzin generatori (2,5 kVt)", price: 3900000, cat: 'texnika', subcat: "Elektr generatorlari", icon: 'drill', desc: "Tok o'chganda uy va ishxonani ta'minlaydi.", sample: true },
+  { id: 302, name: "Stolga o'rnatiladigan parmalash stanogi", price: 2300000, cat: 'texnika', subcat: "Stanoklar", icon: 'drill', desc: "Aniq va tik teshik ochish uchun.", sample: true },
+  { id: 303, name: "Chastota o'zgartirgich (1,5 kVt)", price: 1650000, cat: 'texnika', subcat: "Chastota o'zgartirgichlar", icon: 'plug', desc: "Elektr dvigatel aylanish tezligini boshqarish uchun.", sample: true },
+  { id: 304, name: "Qadamli dvigatel NEMA 17", price: 160000, cat: 'texnika', subcat: "CNC (ChPU) komponentlari", icon: 'drill', desc: "CNC stanoklar va 3D printerlar uchun.", sample: true },
+  { id: 305, name: "Yuqori bosimli yuvish apparati (1800W)", price: 1700000, cat: 'texnika', subcat: "Tozalash uskunalari", icon: 'drill', desc: "Avtomobil, hovli va fasadlarni yuvish uchun.", sample: true },
+  { id: 306, name: "Beton aralashtirgich (160 l)", price: 3200000, cat: 'texnika', subcat: "Beton va qorishma aralashtirgichlar", icon: 'cement', desc: "Qorishma va beton tayyorlash uchun.", sample: true },
+  { id: 307, name: "Beton vibratori (chuqurlik)", price: 1400000, cat: 'texnika', subcat: "Vibratsiyali uskunalar", icon: 'drill', desc: "Betondagi havo pufakchalarini chiqaradi.", sample: true },
+  { id: 308, name: "Qurilish tachkasi (100 l)", price: 480000, cat: 'texnika', subcat: "Kichik qurilish texnikasi", icon: 'cement', desc: "Bitta g'ildirakli, ruxlangan tog'ora.", sample: true },
+  { id: 309, name: "Elektr kraskopult (650W)", price: 750000, cat: 'texnika', subcat: "Bo'yash va pardozlash uskunalari", icon: 'roller', desc: "Bo'yoqni tekis purkash uchun.", sample: true },
+  { id: 310, name: "Asinxron elektr dvigatel (1,5 kVt, 1500 ayl/min)", price: 2100000, cat: 'texnika', subcat: "Sanoat elektr motorlari", icon: 'drill', desc: "Sanoat uskunalari uchun uch fazali dvigatel.", sample: true },
+  { id: 311, name: "Sanoat sharli krani (DN50, flanesli)", price: 850000, cat: 'sanoat', subcat: "", icon: 'pipe', desc: "Sanoat quvurlari uchun po'lat kran.", sample: true },
+  { id: 312, name: "Elektr kamenka (6 kVt)", price: 3600000, cat: 'sauna', subcat: "Elektr kamenkalar", icon: 'heater', desc: "Uy saunasi uchun, pult bilan.", sample: true },
+  { id: 313, name: "Sauna uchun yog'och chelak va cho'mich", price: 150000, cat: 'sauna', subcat: "Aksessuarlar", icon: 'bucket', desc: "Bug' berish uchun to'plam.", sample: true },
+  { id: 314, name: "Sauna toshi, gabbro-diabaz (20 kg)", price: 160000, cat: 'sauna', subcat: "Toshlar", icon: 'brick', desc: "Issiqlikni uzoq saqlaydi.", sample: true },
+  { id: 315, name: "Modulli bog' uychasi (3×4 m)", price: 45000000, cat: 'uylar', subcat: "Uylar", icon: 'box', desc: "Tez yig'iladigan yog'och uycha, buyurtma asosida.", sample: true },
+  { id: 316, name: "Metall garaj (3×6 m)", price: 25000000, cat: 'uylar', subcat: "Garajlar", icon: 'box', desc: "Yig'iladigan metall garaj, eshigi bilan.", sample: true },
+  { id: 317, name: "Bochka-sauna (2,5 m)", price: 38000000, cat: 'uylar', subcat: "Saunalar va hammomlar", icon: 'heater', desc: "Tayyor yog'och sauna, pechsiz.", sample: true },
+  { id: 318, name: "Oshxona pichoqlari to'plami (5 dona)", price: 220000, cat: 'oshxona', subcat: "Oshxona anjomlari", icon: 'pan', desc: "Zanglamaydigan po'lat, stendi bilan.", sample: true },
+  { id: 319, name: "Oshxona uchun quritgich (ikki qavatli)", price: 150000, cat: 'oshxona', subcat: "Oshxonada tartib", icon: 'tray', desc: "Idish quritish uchun tokcha, poddoni bilan.", sample: true },
+  { id: 320, name: "Choy piyolasi to'plami (6 dona)", price: 65000, cat: 'oshxona', subcat: "Krujka, stakan va bokallar", icon: 'plate', desc: "Chinni piyolalar, an'anaviy naqshli.", sample: true },
+  { id: 321, name: "Termos (1 l)", price: 140000, cat: 'oshxona', subcat: "Termos va termo krujkalar", icon: 'bottle', desc: "Issiqni 24 soatgacha saqlaydi.", sample: true },
+  { id: 322, name: "Qo'lda go'sht maydalagich", price: 180000, cat: 'oshxona', subcat: "Maydalagich va sharbat chiqargichlar", icon: 'pan', desc: "Cho'yan, bir nechta panjara bilan.", sample: true },
+  { id: 323, name: "Chinni choynak (1 l)", price: 75000, cat: 'oshxona', subcat: "Choynak va qahva idishlari", icon: 'pan', desc: "Kundalik choy damlash uchun.", sample: true },
+  { id: 324, name: "Kapgir va cho'mich to'plami", price: 55000, cat: 'oshxona', subcat: "Pazandachilik aksessuarlari", icon: 'pan', desc: "Zanglamaydigan po'latdan, osish uchun teshikli.", sample: true },
+  { id: 325, name: "Kesish taxtasi (yog'och)", price: 45000, cat: 'oshxona', subcat: "Oshxona aksessuarlari", icon: 'board', desc: "Bukdan tayyorlangan katta taxta.", sample: true },
+  { id: 326, name: "Oziq-ovqat plyonkasi (30 m)", price: 18000, cat: 'oshxona', subcat: "Bir martali idish va qadoqlash", icon: 'box', desc: "Mahsulotlarni yangi saqlash uchun.", sample: true },
+  { id: 327, name: "Pishiriq qolipi (ajraladigan, 24 sm)", price: 85000, cat: 'oshxona', subcat: "Ovqat pishirish uchun shakllar", icon: 'pan', desc: "Tort va pirog uchun, yopishmaydigan qoplamali.", sample: true },
+  { id: 328, name: "Filtrli ko'za (3,5 l)", price: 190000, cat: 'oshxona', subcat: "Suv uchun filtrlar", icon: 'bottle', desc: "Ichimlik suvini tozalaydi, kartrij bilan.", sample: true },
+  { id: 329, name: "Shisha grafin (1,5 l)", price: 60000, cat: 'oshxona', subcat: "Ichimlik uchun aksessuarlar", icon: 'bottle', desc: "Suv va kompot uchun qopqoqli grafin.", sample: true },
+  { id: 330, name: "Shtopor (ofitsiant pichog'i)", price: 35000, cat: 'oshxona', subcat: "Vino aksessuarlari", icon: 'wrench', desc: "Butilka ochgich bilan.", sample: true },
+  { id: 331, name: "Konserva qopqoqlari (10 dona)", price: 15000, cat: 'oshxona', subcat: "Konservalash uchun tovarlar", icon: 'jar', desc: "Burama qopqoqlar, standart bankalar uchun.", sample: true },
+  { id: 332, name: "Vanna uchun rezina gilamcha", price: 60000, cat: 'tozalash', subcat: "Vanna aksessuarlari", icon: 'bucket', desc: "So'rg'ichli, sirpanishdan himoya qiladi.", sample: true },
+  { id: 333, name: "Dazmol taxtasi", price: 280000, cat: 'tozalash', subcat: "Kiyim va poyabzal parvarishi", icon: 'board', desc: "Balandligi sozlanadigan, metall oyoqli.", sample: true },
+  { id: 334, name: "Kir yuvish tog'orasi (plastik, 30 l)", price: 55000, cat: 'tozalash', subcat: "Hammom va sauna tovarlari", icon: 'bucket', desc: "Mustahkam plastik, dastali tog'ora.", sample: true },
+  { id: 335, name: "Pedalli axlat chelagi (12 l)", price: 95000, cat: 'tozalash', subcat: "Axlat qutilari va baklar", icon: 'bucket', desc: "Ichki olinadigan chelakli.", sample: true },
+  { id: 336, name: "Axlat paketlari (60 l, 20 dona)", price: 15000, cat: 'tozalash', subcat: "Qadoqlash va tashish", icon: 'box', desc: "Mustahkam, bog'ichli paketlar.", sample: true },
+  { id: 337, name: "Elektron oshxona tarozisi (5 kg)", price: 85000, cat: 'tozalash', subcat: "Tarozilar", icon: 'tray', desc: "1 g aniqlik bilan.", sample: true },
+  { id: 338, name: "Xo'jalik sumkasi (katta, mustahkam)", price: 25000, cat: 'tozalash', subcat: "Xo'jalik sumkalari", icon: 'basket', desc: "Bozorga borish uchun ko'p martalik sumka.", sample: true },
+  { id: 339, name: "G'ildirakli sumka-aravacha", price: 220000, cat: 'tozalash', subcat: "Sumka-aravachalar", icon: 'basket', desc: "Yig'iladigan, 30 kg gacha yuk ko'taradi.", sample: true },
+  { id: 340, name: "Tortma uchun organayzer (6 bo'limli)", price: 45000, cat: 'saqlash', subcat: "Organayzer va ajratuvchilar", icon: 'box', desc: "Mayda buyumlarni tartibli saqlash uchun.", sample: true },
+  { id: 341, name: "Vakuum paketlar to'plami (5 dona)", price: 65000, cat: 'saqlash', subcat: "Vakuumli paket va qadoqlagichlar", icon: 'box', desc: "Kiyim va ko'rpalarni ixcham saqlash uchun.", sample: true },
+  { id: 342, name: "Kiyim g'ilofi (60×137 sm)", price: 25000, cat: 'saqlash', subcat: "Kiyim uchun qoplamalar", icon: 'box', desc: "Changdan himoya qiluvchi shaffof g'ilof.", sample: true },
+  { id: 343, name: "Kir savati (qopqoqli, 60 l)", price: 90000, cat: 'saqlash', subcat: "Kir uchun baklar", icon: 'basket', desc: "To'qilgan plastik savat.", sample: true },
+  { id: 344, name: "Poyabzal tokchasi (4 qavatli)", price: 150000, cat: 'saqlash', subcat: "Poyabzal uchun qoplamalar", icon: 'box', desc: "Yig'iladigan metall tokcha.", sample: true },
+  { id: 345, name: "Soyabon uchun stend", price: 85000, cat: 'saqlash', subcat: "Soyabon stendlari", icon: 'box', desc: "Dahliz uchun metall stend.", sample: true },
+  { id: 346, name: "Harakat sensori (lampaga)", price: 75000, cat: 'yoritish', subcat: "Yoritish uchun aksessuarlar", icon: 'bulb', desc: "Odam o'tganda chiroqni avtomatik yoqadi.", sample: true },
+  { id: 347, name: "LED tasma (5 m, adapterli)", price: 120000, cat: 'yoritish', subcat: "Svetodiod tasmasi", icon: 'bulb', desc: "Shift va mebel ostini yoritish uchun.", sample: true },
+  { id: 348, name: "LED projektor (50W)", price: 150000, cat: 'yoritish', subcat: "Projektorlar", icon: 'bulb', desc: "Hovli va fasadni yoritish uchun, suvga chidamli.", sample: true },
+  { id: 349, name: "E27 patron (keramik)", price: 12000, cat: 'yoritish', subcat: "Patronlar va perexodniklar", icon: 'bulb', desc: "Issiqqa chidamli lampa patroni.", sample: true },
+  { id: 350, name: "Abajur (mato, 30 sm)", price: 65000, cat: 'yoritish', subcat: "Chiroq anjomlari", icon: 'bulb', desc: "Stol va pol chiroqlari uchun.", sample: true },
+  { id: 351, name: "Stol chirog'i (LED)", price: 160000, cat: 'yoritish', subcat: "Pol va stol uchun yoritgichlar", icon: 'bulb', desc: "Yorug'ligi sozlanadigan, egiluvchan oyoqli.", sample: true },
+  { id: 352, name: "LED panel (36W, 60×60)", price: 180000, cat: 'yoritish', subcat: "LED panellari", icon: 'bulb', desc: "Osma shift uchun ofis yoritgichi.", sample: true },
+  { id: 353, name: "Devor chirog'i (bra)", price: 190000, cat: 'yoritish', subcat: "Devor uchun yoritgichlar", icon: 'bulb', desc: "Yotoqxona va koridor uchun.", sample: true },
+  { id: 354, name: "Sauna uchun yoritgich (issiqqa chidamli)", price: 140000, cat: 'yoritish', subcat: "Sauna uchun yoritgichlar", icon: 'bulb', desc: "120 °C gacha haroratga chidaydi.", sample: true }
+];
+
+// Bo'sh ro'yxat — toifaning ichki bo'limi yo'q
+const SUBCATS = {
+  asboblar: ["Elektr asboblar", "Pnevmouskunalar", "Payvandlash uskunalari", "Kavsharlash uskunalari", "O'lchov asboblari", "Kesish va arralash asboblari", "Bo'yash va pardozlash uchun asboblar", "Montaj va mahkamlash asboblari", "Kalitlar va otvyortkalar", "Zarbli va qo'l asboblari", "Slesarlik asboblari", "Maxsus asboblar", "Asboblar to'plami", "Ehtiyot qismlar va aksessuarlar", "Ustaxona uchun uskunalar"],
+  jihozlar: ["Osnastka", "Drellar, o'ymakorlar va shurup buragichlar uchun", "Doiralar va disklar", "Silliqlash mashinalari uchun", "Ta'mirlash uchun"],
+  santexnika: ["Aralashtirgichlar (smesitellar) va butlovchi qismlar", "Oshxona lavabolari", "Rakovinalar, yuvinish havzalari va pedestallar", "Dush va dush kabinalari", "Dush uchun qurilmalar", "Hojatxonalar va o'rnatish", "Vannalar va butlovchi qismlar", "Santexnika armaturasi va aksessuarlari", "Santexnika to'plamlari"],
+  suv: ["Suvni tozalash va filtrlash", "Quvurlar va suv ta'minoti", "Drenaj va kanalizatsiya", "Yopish va boshqarish klapanlari", "Xavfsizlik armaturasi", "Suv hisoblagichlari va o'rnatish to'plamlari", "Gidroakkumulyatorlar", "Revizion lyuklar", "Santexnika materiallari", "Quvur asboblari"],
+  boyoq: ["Yelim va germetiklar", "Bo'yoqlar", "Rang berilgan bo'yoq", "Emallar", "Qurilish laki", "Aerozol bo'yoqlar", "Yog'och uchun qoplamalar", "Shimdiruvchi tarkiblar (propitka)", "Astarlar (gruntovka)", "Erituvchilar va tozalagichlar", "Kolerlar (rang beruvchilar)", "Lak-bo'yoq uchun qo'shimchalar", "Bo'yoqchi lentalari", "Restavratsiya uchun materiallar", "Rang kataloglari, testerlar va to'plamlar"],
+  pardoz: ["Gulqog'ozlar va yordamchi materiallar", "Pol uchun qoplamalar", "Devor panellari", "O'zi yopishadigan plyonka", "Plitkalar va keramogranit", "Pardozbop g'isht va tosh", "Dekor va lepnina", "Osma shiftlar va butlovchi qismlar", "Mebel uchun to'ldiruvchi materiallar", "Mustahkamlovchi lentalar"],
+  materiallar: ["Qurilish aralashmalari", "Izolyatsiya qoplamalari va materiallari", "Tom yopish va butlovchi qismlar", "Drenaj tizimlari", "Qoplama materiallari", "Metall prokat va metall konstruksiyalar"],
+  eshik: ["Eshiklar", "Tutqichlar, qulflar va furnitura", "Eshik qo'ng'iroqlari va butlovchi qismlar", "Derazalar", "Deraza va eshiklar uchun aksessuarlar", "Rulonli panjurlar (rolstavnilar)", "Ayvon va soyabonlar", "Qavatlararo zinapoyalar va butlovchi qismlar"],
+  metizlar: ["Mebel uchun aksessuarlar va butlovchi qismlar", "Mahkamlash buyumlari va metizlar", "Takelaj", "Temir naqshli (kovka) elementlar", "Plombalash va muhrlash", "Neodim magnitlari", "Joker tizimi", "Konteyner jihozlari", "Pochta qutilari"],
+  elektr: ["Rozetkalar, vilkalar va o'chirgichlar", "Kabellar va simlar", "Kabel tizimlari", "Taqsimlash shchitlari va qutilari", "Kuchlanish stabilizatorlari", "Avtomatika", "Kommutatsiya uskunalari", "Transformatorlar", "Izolyatsiya materiallari", "Quyosh panellari"],
+  isitish: ["Radiatorlar", "Sochiq quritgichlar", "Issiq pollar", "Kaminlar va portallar", "Isitish konvektorlari", "Issiqlik pushkalari va aksessuarlari", "Isitish kabellari", "Pechlar va butlovchi qismlar", "Qozon qismlari", "Sensorlar va regulyatorlar", "Issiqlik tashuvchilar, yuvish va germetiklash", "Isitish tizimlari elementlari", "Aksessuarlar"],
+  ventilyatsiya: ["Mo'rilar (baca) va butlovchi qismlar", "Ventilyatorlar va shamollatish deflektorlari", "Shamollatish uskunalari", "Komponentlar va ehtiyot qismlar"],
+  gaz: [],
+  himoya: ["Nafas olish tizimini himoya qilish", "Ko'zni himoya qilish", "Eshitish a'zolarini himoya qilish", "Qo'llarni himoya qilish", "Oyoqlarni himoya qilish", "Qurilish kaskalari", "Kimyoviy himoya", "Balandlikda ishlash uchun sug'urta", "Yong'in uskunalari", "Ogohlantiruvchi to'siqlar"],
+  texnika: ["Elektr generatorlari", "Stanoklar", "Chastota o'zgartirgichlar", "CNC (ChPU) komponentlari", "Tozalash uskunalari", "Beton va qorishma aralashtirgichlar", "Vibratsiyali uskunalar", "Kichik qurilish texnikasi", "Bo'yash va pardozlash uskunalari", "Sanoat elektr motorlari"],
+  sanoat: [],
+  sauna: ["Elektr kamenkalar", "Aksessuarlar", "Toshlar"],
+  uylar: ["Uylar", "Garajlar", "Saunalar va hammomlar"],
+  oshxona: ["Oshxona anjomlari", "Oziq-ovqat mahsulotlarini saqlash", "Ovqat pishirish uchun idishlar", "Oshxonada tartib", "Krujka, stakan va bokallar", "Termos va termo krujkalar", "Tamaddixona idishlari", "Maydalagich va sharbat chiqargichlar", "Choynak va qahva idishlari", "Pazandachilik aksessuarlari", "Oshxona aksessuarlari", "Bir martali idish va qadoqlash", "Ovqat pishirish uchun shakllar", "Suv uchun filtrlar", "Ichimlik uchun aksessuarlar", "Vino aksessuarlari", "Konservalash uchun tovarlar"],
+  tozalash: ["Tozalash ishlari uchun inventarlar", "Vanna aksessuarlari", "Kiyim va poyabzal parvarishi", "Hammom va sauna tovarlari", "Axlat qutilari va baklar", "Qadoqlash va tashish", "Tarozilar", "Xo'jalik sumkalari", "Sumka-aravachalar"],
+  saqlash: ["Organayzer va ajratuvchilar", "Quti, savat va konteynerlar", "Vakuumli paket va qadoqlagichlar", "Kiyim uchun qoplamalar", "Kir uchun baklar", "Poyabzal uchun qoplamalar", "Soyabon stendlari"],
+  yoritish: ["Yoritish uchun aksessuarlar", "Svetodiod tasmasi", "Lampochkalar", "Projektorlar", "Patronlar va perexodniklar", "Chiroq anjomlari", "O'rnatiladigan yoritgichlar", "Pol va stol uchun yoritgichlar", "Favqulodda uchun yoritgich", "LED panellari", "Devor uchun yoritgichlar", "Sauna uchun yoritgichlar"]
+};
+</script>
 <title>Eshonguzar M34 — Ho'jalik va qurilish mollari</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -338,6 +643,17 @@
   body.tg-app .order-btn,
   body.tg-app .copy-btn{display:none;}
   body.tg-app .form-note{margin-bottom:8px;}
+  /* ---------- Narx, chegirma, "tez orada" ---------- */
+  .price-line{display:flex; align-items:baseline; gap:6px; flex-wrap:wrap;}
+  .old-price{font-size:11.5px; color:var(--sage); text-decoration:line-through; font-weight:500;}
+  .disc-badge{font-size:10.5px; font-weight:700; color:#fff; background:var(--brick); border-radius:6px; padding:1px 5px;}
+  .soon-note{background:var(--amber-wash); color:var(--amber-dark); border-radius:var(--radius-pill); font-size:12px; font-weight:700; text-align:center; padding:8px 0;}
+  .card .pdesc{font-size:11px; color:var(--ink-soft); line-height:1.35;}
+  .cat-item .cat-count{font-size:11.5px; font-weight:500; color:var(--sage); margin-top:2px;}
+  .cat-item.cat-empty .cat-count{color:var(--amber-dark);}
+  #categoriesList .subcat-heading{margin:14px 0 2px;}
+  .stepper button:disabled{opacity:0.35; cursor:default;}
+  .order-btn:disabled{opacity:0.6; cursor:default;}
 </style>
 </head>
 <body>
@@ -402,7 +718,7 @@
     <!-- CATALOG VIEW (products in a category) -->
     <section class="view" id="view-catalog">
       <div class="catalog-header">
-        <button class="back-btn" onclick="showView('categories')" aria-label="Orqaga">
+        <button class="back-btn" onclick="catalogBack()" aria-label="Orqaga">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg>
         </button>
         <h2 id="catalogTitle">Barchasi</h2>
@@ -481,225 +797,22 @@ const ICONS = {
   goggles: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="12" r="3.2"></circle><circle cx="17" cy="12" r="3.2"></circle><path d="M10.2 12h3.6"></path><path d="M3.2 9.5l1-3"></path><path d="M20.8 9.5l-1-3"></path></svg>'
 };
 
-/* ---------------- Data ---------------- */
-const CATEGORIES = [
-  { id: 'oshxona', name: "Oshxona buyumlari", icon: 'pan' },
-  { id: 'tozalash', name: "Xo'jalik buyumlari", icon: 'broom' },
-  { id: 'saqlash', name: "Buyumlarni saqlash", icon: 'box' },
-  { id: 'asboblar', name: "Qurilish asboblari", icon: 'hammer' },
-  { id: 'uskunalar', name: "Qurilish uskunalari", icon: 'drill' },
-  { id: 'elektr', name: "Elektrika", icon: 'plug' },
-  { id: 'yoritish', name: "Yoritish", icon: 'bulb' },
-  { id: 'santexnika', name: "Santexnika", icon: 'pipe' },
-  { id: 'isitish', name: "Isitish", icon: 'heater' },
-  { id: 'ventilyatsiya', name: "Ventilyatsiya", icon: 'fan' },
-  { id: 'boyoq', name: "Bo'yoq va lak materiallari", icon: 'paintcan' },
-  { id: 'pardoz', name: "Qurilish-pardoz materiallari", icon: 'board' },
-  { id: 'materiallar', name: "Qurilish materiallari", icon: 'cement' },
-  { id: 'jihozlar', name: "Materiallar va jihozlar", icon: 'tape' },
-  { id: 'metizlar', name: "Mahkamlagichlar va armatura", icon: 'screw' },
-  { id: 'himoya', name: "Shaxsiy himoya vositalari", icon: 'helmet' }
-];
+/* ---------------- Firebase ---------------- */
+// Firebase yuklanmasa ham do'kon ochiladi (katalog ko'rinadi, buyurtma chat orqali)
+let db = null;
+try {
+  if (window.firebase) { firebase.initializeApp(FIREBASE_CONFIG); db = firebase.database(); }
+} catch(e) { db = null; }
 
-const PRODUCTS = [
-  { id: 1, name: "Alyuminiy qozon (5 l)", price: 185000, cat: 'oshxona', subcat: "Ovqat pishirish uchun idishlar", icon: 'pan', desc: "Ovqat pishirish uchun qalin devorli alyuminiy qozon, tez qiziydi va uzoq xizmat qiladi." },
-  { id: 2, name: "Nonlik laganda to'plami (6 dona)", price: 96000, cat: 'oshxona', subcat: "Tamaddixona idishlari", icon: 'plate', desc: "Kundalik dasturxon uchun 6 dona bir xil dizayndagi laganda to'plami." },
-  { id: 3, name: "Saqlash idishlari to'plami (5 dona)", price: 74000, cat: 'oshxona', subcat: "Oziq-ovqat mahsulotlarini saqlash", icon: 'jar', desc: "Oziq-ovqat mahsulotlarini toza va quruq saqlash uchun qopqoqli idishlar to'plami." },
-  { id: 4, name: "Uy supurgisi (dastali)", price: 34000, cat: 'tozalash', subcat: "Tozalash ishlari uchun inventarlar", icon: 'broom', desc: "Uzun dastali, qattiq tolali supurgi — pol va hovli uchun qulay." },
-  { id: 5, name: "Chelak, qopqoqli (12 l)", price: 45000, cat: 'tozalash', subcat: "Tozalash ishlari uchun inventarlar", icon: 'bucket', desc: "Mustahkam plastik chelak, qopqog'i bilan — suv tashish va tozalash uchun." },
-  { id: 6, name: "Idish yuvish cho'tkasi to'plami", price: 18000, cat: 'tozalash', subcat: "Tozalash ishlari uchun inventarlar", icon: 'brush', desc: "Turli o'lchamdagi cho'tkalar to'plami, qattiq kir va yog'ni oson tozalaydi." },
-  { id: 7, name: "Pol yuvish moppi (aylanuvchi)", price: 129000, cat: 'tozalash', subcat: "Tozalash ishlari uchun inventarlar", icon: 'mop', desc: "Aylanuvchi boshli mop, siqish tizimi bilan — polni tez va quruq tozalaydi." },
-  { id: 8, name: "Universal tozalash spreyi (750 ml)", price: 22000, cat: 'tozalash', subcat: "Tozalash ishlari uchun inventarlar", icon: 'bottle', desc: "Oshxona va hammom yuzalari uchun universal tozalovchi sprey." },
-  { id: 9, name: "Bolg'a (500 g)", price: 45000, cat: 'asboblar', subcat: "Urish-dastali asboblari", icon: 'hammer', desc: "Mustahkam po'lat bolg'a, qulay dastagi bilan — uy ta'mirida asosiy vosita." },
-  { id: 10, name: "Otvertkalar to'plami (6 dona)", price: 38000, cat: 'asboblar', subcat: "Kalitlar va otvyotkalar", icon: 'wrench', desc: "Turli o'lchamdagi ploskiy va krestoviy otvertkalar to'plami." },
-  { id: 11, name: "Gayka kaliti to'plami", price: 52000, cat: 'asboblar', subcat: "Kalitlar va otvyotkalar", icon: 'wrench', desc: "Turli o'lchamdagi gayka kalitlari, xromlangan, zanglamaydigan." },
-  { id: 12, name: "O'lchov lentasi (5 m)", price: 25000, cat: 'asboblar', subcat: "O'lchov asboblari", icon: 'tape', desc: "5 metrgacha o'lchaydigan, avtomatik o'raluvchi metall lenta." },
-  { id: 13, name: "Elektr drel", price: 420000, cat: 'asboblar', subcat: "Elektr asboblar", icon: 'drill', desc: "Kuchli elektr drel, yog'och va devor uchun turli насадка bilan ishlaydi." },
-  { id: 15, name: "Rozetka (ikki knopkali)", price: 22000, cat: 'elektr', subcat: "Rozetkalar, vilkalar va o'chirgichlar", icon: 'plug', desc: "Ikki knopkali devor rozetkasi, uy va ofis uchun mos." },
-  { id: 16, name: "Elektr kabeli 2x1.5 (metriga)", price: 6000, cat: 'elektr', subcat: "Kabellar va simlar", icon: 'plug', desc: "Mis o'zakli 2x1.5 mm elektr kabeli, metrига sotiladi." },
-  { id: 24, name: "Avtomat vyklyuchatel (16A)", price: 32000, cat: 'elektr', subcat: "To'lqinli kuchlanish himoyachilari", icon: 'plug', desc: "Elektr tarmog'ini himoya qiluvchi 16A avtomat vyklyuchatel." },
-  { id: 25, name: "Uzaytirgich (5 kolodkali)", price: 48000, cat: 'elektr', subcat: "Tarmoq filtrlar, ajratgichlar va uzaytirgichlar", icon: 'plug', desc: "5 ta rozetkali, 3 metr kabelli uzaytirgich, himoya qopqog'i bilan." },
-  { id: 14, name: "LED lampa (9W)", price: 15000, cat: 'yoritish', subcat: "Lampochkalar", icon: 'bulb', desc: "Kam quvvat sarflaydigan, yorug' LED lampa — uzoq xizmat qiladi." },
-  { id: 39, name: "Lyustra (3 lampali)", price: 145000, cat: 'yoritish', subcat: "O'rnatiladigan yoritgichlar", icon: 'bulb', desc: "3 lampali, zamonaviy dizayndagi shift lyustrasi." },
-  { id: 40, name: "Qo'l fonarigi (quvvatli)", price: 42000, cat: 'yoritish', subcat: "Favqulodda uchun yoritgich", icon: 'bulb', desc: "Quvvatli, uzoq masofani yoritadigan qayta zaryadlanuvchi fonarik." },
-  { id: 17, name: "Plastik suv trubasi 1/2\" (metriga)", price: 12000, cat: 'santexnika', subcat: "Truboprovod", icon: 'pipe', desc: "Ichimlik suvi tizimlari uchun mustahkam plastik truba, metrига sotiladi." },
-  { id: 27, name: "Kanalizatsiya trubasi 50mm (metriga)", price: 18000, cat: 'santexnika', subcat: "Truboprovod", icon: 'pipe', desc: "Kanalizatsiya tizimlari uchun 50mm diametrli plastik truba." },
-  { id: 26, name: "Aralashtirgich kran (oshxona uchun)", price: 145000, cat: 'santexnika', subcat: "Aralashtirgichlar va butlovchi qismlar", icon: 'pipe', desc: "Oshxona rakovinasi uchun issiq-sovuq suv aralashtirgich krani." },
-  { id: 28, name: "Sifon (rakovina uchun)", price: 35000, cat: 'santexnika', subcat: "Sifonlar", icon: 'pipe', desc: "Rakovina ostiga o'rnatiladigan plastik sifon, hidni to'sadi." },
-  { id: 18, name: "Santexnika lentasi (FUM)", price: 5000, cat: 'santexnika', subcat: "Santexnika armatura va aksessuarlar", icon: 'pipe', desc: "Truba ulanishlarini germetiklash uchun FUM lenta." },
-  { id: 41, name: "Elektr isitgich (500W)", price: 210000, cat: 'isitish', subcat: "Isitish konvektorlari", icon: 'heater', desc: "Kichik xonalar uchun qulay, tez isitadigan 500W elektr isitgich." },
-  { id: 42, name: "Konvektor isitgich (1500W)", price: 480000, cat: 'isitish', subcat: "Isitish konvektorlari", icon: 'heater', desc: "Kuchli 1500W konvektor, katta xonalarni tez va bir tekis isitadi." },
-  { id: 43, name: "Devor ventilyatori (100mm)", price: 65000, cat: 'ventilyatsiya', subcat: "Havoni tortuvchi ventilyatorlar", icon: 'fan', desc: "Hammom va oshxona uchun 100mm devor ventilyatori, sokin ishlaydi." },
-  { id: 44, name: "Shamollatish panjarasi (universal)", price: 25000, cat: 'ventilyatsiya', subcat: "Shamollatish panjaralari va revizion lyuklar", icon: 'fan', desc: "Ventilyatsiya kanallari uchun universal plastik panjara." },
-  { id: 19, name: "Devor bo'yog'i, akril (3 l)", price: 95000, cat: 'boyoq', subcat: "Bo'yoqlar", icon: 'paintcan', desc: "Ichki devor uchun hidsiz, tez quriydigan akril bo'yoq." },
-  { id: 29, name: "Grunt (singdiruvchi bo'yoq, 5 l)", price: 68000, cat: 'boyoq', subcat: "Gruntovka", icon: 'paintcan', desc: "Devorni bo'yashdan oldin ishlov berish uchun singdiruvchi grunt." },
-  { id: 20, name: "Bo'yoq g'altagi to'plami", price: 28000, cat: 'boyoq', subcat: "Bo'yash va pardozlash uchun asboblar", icon: 'roller', desc: "Turli o'lchamdagi g'altak va cho'tkalar to'plami." },
-  { id: 21, name: "Shpaklyovka (1 kg)", price: 15000, cat: 'boyoq', subcat: "Bo'yash va pardozlash uchun asboblar", icon: 'trowel', desc: "Devordagi darz va notekisliklarni tekislash uchun shpaklyovka." },
-  { id: 22, name: "Shpatel (metall, 100 mm)", price: 18000, cat: 'boyoq', subcat: "Bo'yash va pardozlash uchun asboblar", icon: 'trowel', desc: "Shpaklyovka va gips bilan ishlash uchun metall shpatel." },
-  { id: 23, name: "Saqlash qutisi (plastik, 20 l)", price: 47000, cat: 'saqlash', subcat: "Quti, savat va konteynerlar", icon: 'box', desc: "Uy buyumlarini tartibli saqlash uchun qopqoqli plastik quti." },
-  { id: 45, name: "Plastik konteynerlar to'plami (3 dona)", price: 38000, cat: 'saqlash', subcat: "Quti, savat va konteynerlar", icon: 'box', desc: "Turli o'lchamdagi 3 dona shaffof saqlash konteyneri." },
-  { id: 30, name: "Sement (Portland, 50 kg)", price: 62000, cat: 'materiallar', subcat: "Qurilish aralashmalari", icon: 'cement', desc: "Qurilish va ta'mirlash ishlari uchun sifatli Portland sementi." },
-  { id: 33, name: "Qum (1 tonna)", price: 220000, cat: 'materiallar', subcat: "Qurilish aralashmalari", icon: 'cement', desc: "Beton va shtukaturka aralashmasi uchun tozalangan qum." },
-  { id: 31, name: "Silikat g'isht (100 dona)", price: 480000, cat: 'materiallar', subcat: "Qoplama materiallari", icon: 'brick', desc: "Devor qurish uchun mustahkam silikat g'isht, 100 dona." },
-  { id: 32, name: "Gipsokarton list (1.2x2.5 m)", price: 95000, cat: 'materiallar', subcat: "Qoplama materiallari", icon: 'board', desc: "Devor va shift uchun standart o'lchamdagi gipsokarton list." },
-  { id: 34, name: "Yog'och taxta (4m, qarag'ay)", price: 78000, cat: 'materiallar', subcat: "Qoplama materiallari", icon: 'board', desc: "Qurilish ishlari uchun qarag'ay yog'ochidan tayyorlangan taxta." },
-  { id: 35, name: "Mix (100x4mm, 1 kg)", price: 16000, cat: 'metizlar', subcat: "Mixlar", icon: 'nail', desc: "Yog'och konstruksiyalar uchun 100x4mm o'lchamdagi mix, 1 kg." },
-  { id: 36, name: "Yog'och vinti to'plami (100 dona)", price: 22000, cat: 'metizlar', subcat: "Vintlar va murvatlar", icon: 'screw', desc: "Turli o'lchamdagi yog'och vintlari, 100 donalik to'plam." },
-  { id: 37, name: "Bolt-gayka to'plami (assorti)", price: 34000, cat: 'metizlar', subcat: "Shaybalar va gaykalar", icon: 'screw', desc: "Turli o'lchamdagi bolt va gaykalar assorti to'plami." },
-  { id: 38, name: "Dyubel-mix to'plami (50 dona)", price: 19000, cat: 'metizlar', subcat: "Dyubellar", icon: 'screw', desc: "Devorga mahkamlash uchun dyubel-mix to'plami, 50 dona." },
-  { id: 46, name: "Ish qo'lqoplari (5 juft)", price: 28000, cat: 'himoya', subcat: "Himoya qo'lqoplari", icon: 'glove', desc: "Qurilish ishlari uchun mustahkam, sirpanmaydigan ish qo'lqoplari." },
-  { id: 47, name: "Chang niqobi (10 dona)", price: 22000, cat: 'himoya', subcat: "Himoya niqoblari", icon: 'mask', desc: "Chang va zarrachalardan himoya qiluvchi bir martalik niqoblar, 10 dona." },
-  { id: 48, name: "Himoya ko'zoynagi", price: 18000, cat: 'himoya', subcat: "Qurilish ko'zoynaklari", icon: 'goggles', desc: "Kesish va parmalash ishlarida ko'zni himoya qiluvchi shaffof ko'zoynak." },
-  { id: 49, name: "Qurilish kaskasi", price: 45000, cat: 'himoya', subcat: "Xavfsizlik uskunalari", icon: 'helmet', desc: "Qurilish maydonida boshni zarbalardan himoya qiluvchi mustahkam kaska." },
-  { id: 50, name: "Oshxona anjomlari", price: 45000, cat: 'oshxona', subcat: "Oshxona anjomlari", icon: 'pan', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 51, name: "Oshxonada tartib", price: 45000, cat: 'oshxona', subcat: "Oshxonada tartib", icon: 'pan', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 52, name: "Krujka, stakan va bokallar", price: 45000, cat: 'oshxona', subcat: "Krujka, stakan va bokallar", icon: 'pan', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 53, name: "Termos va termo krujkalar", price: 45000, cat: 'oshxona', subcat: "Termos va termo krujkalar", icon: 'pan', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 54, name: "Maydalagich va sharbat chiqargichlar", price: 45000, cat: 'oshxona', subcat: "Maydalagich va sharbat chiqargichlar", icon: 'pan', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 55, name: "Choynak va qahva idishlari", price: 45000, cat: 'oshxona', subcat: "Choynak va qahva idishlari", icon: 'pan', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 56, name: "Pazandachilik aksessuarlari", price: 45000, cat: 'oshxona', subcat: "Pazandachilik aksessuarlari", icon: 'pan', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 57, name: "Oshxona aksessuarlari", price: 45000, cat: 'oshxona', subcat: "Oshxona aksessuarlari", icon: 'pan', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 58, name: "Bir martali idish va qadoqlash", price: 45000, cat: 'oshxona', subcat: "Bir martali idish va qadoqlash", icon: 'pan', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 59, name: "Ovqat pishirish uchun shakllar", price: 45000, cat: 'oshxona', subcat: "Ovqat pishirish uchun shakllar", icon: 'pan', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 60, name: "Suv uchun filtrlar", price: 45000, cat: 'oshxona', subcat: "Suv uchun filtrlar", icon: 'pan', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 61, name: "Ichimlik uchun aksessuarlar", price: 45000, cat: 'oshxona', subcat: "Ichimlik uchun aksessuarlar", icon: 'pan', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 62, name: "Vino aksessuarlari", price: 45000, cat: 'oshxona', subcat: "Vino aksessuarlari", icon: 'pan', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 63, name: "Konservalash uchun tovarlar", price: 45000, cat: 'oshxona', subcat: "Konservalash uchun tovarlar", icon: 'pan', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 64, name: "Vanna aksessuarlari", price: 30000, cat: 'tozalash', subcat: "Vanna aksessuarlari", icon: 'broom', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 65, name: "Kiyim va poyabzal parvarishi", price: 30000, cat: 'tozalash', subcat: "Kiyim va poyabzal parvarishi", icon: 'broom', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 66, name: "Hammom va sauna tovarlari", price: 30000, cat: 'tozalash', subcat: "Hammom va sauna tovarlari", icon: 'broom', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 67, name: "Axlat qutilari va baklar", price: 30000, cat: 'tozalash', subcat: "Axlat qutilari va baklar", icon: 'broom', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 68, name: "Qadoqlash va tashish", price: 30000, cat: 'tozalash', subcat: "Qadoqlash va tashish", icon: 'broom', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 69, name: "Tarozilar", price: 30000, cat: 'tozalash', subcat: "Tarozilar", icon: 'broom', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 70, name: "Xo'jalik sumkalari", price: 30000, cat: 'tozalash', subcat: "Xo'jalik sumkalari", icon: 'broom', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 71, name: "Sumka-aravachalar", price: 30000, cat: 'tozalash', subcat: "Sumka-aravachalar", icon: 'broom', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 72, name: "Organayzer va ajratuvchilar", price: 35000, cat: 'saqlash', subcat: "Organayzer va ajratuvchilar", icon: 'box', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 73, name: "Vakuumli paket va qadoqlagichlar", price: 35000, cat: 'saqlash', subcat: "Vakuumli paket va qadoqlagichlar", icon: 'box', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 74, name: "Kiyim uchun qoplamalar", price: 35000, cat: 'saqlash', subcat: "Kiyim uchun qoplamalar", icon: 'box', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 75, name: "Kir uchun baklar", price: 35000, cat: 'saqlash', subcat: "Kir uchun baklar", icon: 'box', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 76, name: "Poyabzal uchun qoplamalar", price: 35000, cat: 'saqlash', subcat: "Poyabzal uchun qoplamalar", icon: 'box', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 77, name: "Soyabon stendlari", price: 35000, cat: 'saqlash', subcat: "Soyabon stendlari", icon: 'box', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 78, name: "Slesarlik asboblari", price: 60000, cat: 'asboblar', subcat: "Slesarlik asboblari", icon: 'hammer', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 79, name: "Kesish va arralash asboblari", price: 60000, cat: 'asboblar', subcat: "Kesish va arralash asboblari", icon: 'hammer', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 80, name: "Qo'l asboblar to'plami", price: 60000, cat: 'asboblar', subcat: "Qo'l asboblar to'plami", icon: 'hammer', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 81, name: "Kavsharlash uskunalari", price: 60000, cat: 'asboblar', subcat: "Kavsharlash uskunalari", icon: 'hammer', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 82, name: "Montaj va mahkamlash asboblari", price: 60000, cat: 'asboblar', subcat: "Montaj va mahkamlash asboblari", icon: 'hammer', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 83, name: "Ustaxona uchun uskunalar", price: 60000, cat: 'asboblar', subcat: "Ustaxona uchun uskunalar", icon: 'hammer', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 84, name: "Payvandlash uskunalari", price: 60000, cat: 'asboblar', subcat: "Payvandlash uskunalari", icon: 'hammer', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 85, name: "Pnevmouskunalar", price: 60000, cat: 'asboblar', subcat: "Pnevmouskunalar", icon: 'hammer', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 86, name: "Quvur kesuvchi pichoq", price: 60000, cat: 'asboblar', subcat: "Quvur kesuvchi pichoq", icon: 'hammer', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 87, name: "Maxsus asboblar", price: 60000, cat: 'asboblar', subcat: "Maxsus asboblar", icon: 'hammer', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 88, name: "Generatorlar", price: 350000, cat: 'uskunalar', subcat: "Generatorlar", icon: 'drill', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 89, name: "Kompressorlar", price: 350000, cat: 'uskunalar', subcat: "Kompressorlar", icon: 'drill', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 90, name: "Boshqa qurilish uskunalari", price: 350000, cat: 'uskunalar', subcat: "Boshqa qurilish uskunalari", icon: 'drill', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 91, name: "Qurilish changyutgichlari", price: 350000, cat: 'uskunalar', subcat: "Qurilish changyutgichlari", icon: 'drill', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 92, name: "Beton aralashtirgich", price: 350000, cat: 'uskunalar', subcat: "Beton aralashtirgich", icon: 'drill', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 93, name: "Arralash dastgohlari", price: 350000, cat: 'uskunalar', subcat: "Arralash dastgohlari", icon: 'drill', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 94, name: "Jilvirlash stanoklari", price: 350000, cat: 'uskunalar', subcat: "Jilvirlash stanoklari", icon: 'drill', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 95, name: "Kompressor aksessuarlari", price: 350000, cat: 'uskunalar', subcat: "Kompressor aksessuarlari", icon: 'drill', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 96, name: "Parmalash stanoklari", price: 350000, cat: 'uskunalar', subcat: "Parmalash stanoklari", icon: 'drill', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 97, name: "Randalash stanoklari", price: 350000, cat: 'uskunalar', subcat: "Randalash stanoklari", icon: 'drill', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 98, name: "Tokarlik stanoklari", price: 350000, cat: 'uskunalar', subcat: "Tokarlik stanoklari", icon: 'drill', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 99, name: "Vibroplitalar", price: 350000, cat: 'uskunalar', subcat: "Vibroplitalar", icon: 'drill', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 100, name: "Batareyalar", price: 25000, cat: 'elektr', subcat: "Batareyalar", icon: 'plug', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 101, name: "Eshik jiringlagichlari va domofonlar", price: 25000, cat: 'elektr', subcat: "Eshik jiringlagichlari va domofonlar", icon: 'plug', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 102, name: "Quyosh panellari", price: 25000, cat: 'elektr', subcat: "Quyosh panellari", icon: 'plug', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 103, name: "Yoritish uchun aksessuarlar", price: 30000, cat: 'yoritish', subcat: "Yoritish uchun aksessuarlar", icon: 'bulb', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 104, name: "Svetodiod tasmasi", price: 30000, cat: 'yoritish', subcat: "Svetodiod tasmasi", icon: 'bulb', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 105, name: "Projektorlar", price: 30000, cat: 'yoritish', subcat: "Projektorlar", icon: 'bulb', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 106, name: "Patronlar va perexodniklar", price: 30000, cat: 'yoritish', subcat: "Patronlar va perexodniklar", icon: 'bulb', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 107, name: "Chiroq anjomlari", price: 30000, cat: 'yoritish', subcat: "Chiroq anjomlari", icon: 'bulb', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 108, name: "Pol va stol uchun yoritgichlar", price: 30000, cat: 'yoritish', subcat: "Pol va stol uchun yoritgichlar", icon: 'bulb', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 109, name: "LED panellari", price: 30000, cat: 'yoritish', subcat: "LED panellari", icon: 'bulb', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 110, name: "Devor uchun yoritgichlar", price: 30000, cat: 'yoritish', subcat: "Devor uchun yoritgichlar", icon: 'bulb', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 111, name: "Sauna uchun yoritgichlar", price: 30000, cat: 'yoritish', subcat: "Sauna uchun yoritgichlar", icon: 'bulb', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 112, name: "Oshxona moykalari va komponentlari", price: 40000, cat: 'santexnika', subcat: "Oshxona moykalari va komponentlari", icon: 'pipe', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 113, name: "Dush uskunalari", price: 40000, cat: 'santexnika', subcat: "Dush uskunalari", icon: 'pipe', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 114, name: "Hojatxonalar va o'rnatish", price: 40000, cat: 'santexnika', subcat: "Hojatxonalar va o'rnatish", icon: 'pipe', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 115, name: "Rakovinalar, yuvinish havzalari va pьedestallar", price: 40000, cat: 'santexnika', subcat: "Rakovinalar, yuvinish havzalari va pьedestallar", icon: 'pipe', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 116, name: "Nasoslar", price: 40000, cat: 'santexnika', subcat: "Nasoslar", icon: 'pipe', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 117, name: "Suvni tozalash va filtrlash", price: 40000, cat: 'santexnika', subcat: "Suvni tozalash va filtrlash", icon: 'pipe', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 118, name: "Sochiq quritgich", price: 200000, cat: 'isitish', subcat: "Sochiq quritgich", icon: 'heater', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 119, name: "Radiator bog'lovchilar", price: 200000, cat: 'isitish', subcat: "Radiator bog'lovchilar", icon: 'heater', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 120, name: "Radiatorlar", price: 200000, cat: 'isitish', subcat: "Radiatorlar", icon: 'heater', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 121, name: "Issiq pollar", price: 200000, cat: 'isitish', subcat: "Issiq pollar", icon: 'heater', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 122, name: "Havo va shlam separatorlari", price: 200000, cat: 'isitish', subcat: "Havo va shlam separatorlari", icon: 'heater', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 123, name: "Isitish qozonlari", price: 200000, cat: 'isitish', subcat: "Isitish qozonlari", icon: 'heater', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 124, name: "Kengaytiradigan baklar", price: 200000, cat: 'isitish', subcat: "Kengaytiradigan baklar", icon: 'heater', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 125, name: "Kanalli ventilyatorlar", price: 55000, cat: 'ventilyatsiya', subcat: "Kanalli ventilyatorlar", icon: 'fan', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 126, name: "Shamollatish moslamalari", price: 55000, cat: 'ventilyatsiya', subcat: "Shamollatish moslamalari", icon: 'fan', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 127, name: "Havo kanallari va butlovchi qismlar", price: 55000, cat: 'ventilyatsiya', subcat: "Havo kanallari va butlovchi qismlar", icon: 'fan', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 128, name: "Yelim va germetikalar", price: 35000, cat: 'boyoq', subcat: "Yelim va germetikalar", icon: 'paintcan', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 129, name: "Aerozol bo'yoqlari", price: 35000, cat: 'boyoq', subcat: "Aerozol bo'yoqlari", icon: 'paintcan', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 130, name: "Qurilish laklari", price: 35000, cat: 'boyoq', subcat: "Qurilish laklari", icon: 'paintcan', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 131, name: "Propitkalar", price: 35000, cat: 'boyoq', subcat: "Propitkalar", icon: 'paintcan', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 132, name: "Erituvchilar va tozalagichlar", price: 35000, cat: 'boyoq', subcat: "Erituvchilar va tozalagichlar", icon: 'paintcan', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 133, name: "Pol uchun qoplamalar", price: 60000, cat: 'pardoz', subcat: "Pol uchun qoplamalar", icon: 'board', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 134, name: "O'zi yopishadigan plyonka", price: 60000, cat: 'pardoz', subcat: "O'zi yopishadigan plyonka", icon: 'board', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 135, name: "Plitka va keramogranit", price: 60000, cat: 'pardoz', subcat: "Plitka va keramogranit", icon: 'board', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 136, name: "Osma shiplar va qismlar", price: 60000, cat: 'pardoz', subcat: "Osma shiplar va qismlar", icon: 'board', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 137, name: "Gul qog'ozlar", price: 60000, cat: 'pardoz', subcat: "Gul qog'ozlar", icon: 'board', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 138, name: "Devor panellari", price: 60000, cat: 'pardoz', subcat: "Devor panellari", icon: 'board', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 139, name: "Bezak va naqsh", price: 60000, cat: 'pardoz', subcat: "Bezak va naqsh", icon: 'board', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 140, name: "Tom yopma va aksessuarlar", price: 80000, cat: 'materiallar', subcat: "Tom yopma va aksessuarlar", icon: 'cement', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 141, name: "Yomg'ir suv tizimlari", price: 80000, cat: 'materiallar', subcat: "Yomg'ir suv tizimlari", icon: 'cement', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 142, name: "Izolyatsiya qoplamalari va materiallari", price: 80000, cat: 'materiallar', subcat: "Izolyatsiya qoplamalari va materiallari", icon: 'cement', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 143, name: "Metall prokat va metall konstruksiyalar", price: 80000, cat: 'materiallar', subcat: "Metall prokat va metall konstruksiyalar", icon: 'cement', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 144, name: "Qurilish tasmalari", price: 30000, cat: 'jihozlar', subcat: "Qurilish tasmalari", icon: 'tape', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 145, name: "Izolyatsiya lentalari", price: 30000, cat: 'jihozlar', subcat: "Izolyatsiya lentalari", icon: 'tape', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 146, name: "Abraziv moddalar", price: 30000, cat: 'jihozlar', subcat: "Abraziv moddalar", icon: 'tape', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 147, name: "Drellar, o'ymakorlar va shurup burg'ichlari", price: 30000, cat: 'jihozlar', subcat: "Drellar, o'ymakorlar va shurup burg'ichlari", icon: 'tape', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 148, name: "Doiralar va disklar", price: 30000, cat: 'jihozlar', subcat: "Doiralar va disklar", icon: 'tape', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 149, name: "Ta'mirlash uchun materiallar", price: 30000, cat: 'jihozlar', subcat: "Ta'mirlash uchun materiallar", icon: 'tape', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 150, name: "Furnitura", price: 20000, cat: 'metizlar', subcat: "Furnitura", icon: 'screw', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 151, name: "Burchaklar va ushlagichlar", price: 20000, cat: 'metizlar', subcat: "Burchaklar va ushlagichlar", icon: 'screw', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 152, name: "Shuruplar va samorezlar", price: 20000, cat: 'metizlar', subcat: "Shuruplar va samorezlar", icon: 'screw', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 153, name: "Zaklyopkalar", price: 20000, cat: 'metizlar', subcat: "Zaklyopkalar", icon: 'screw', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 154, name: "Mayda metall buyumlar", price: 20000, cat: 'metizlar', subcat: "Mayda metall buyumlar", icon: 'screw', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 155, name: "Anker murvatlari", price: 20000, cat: 'metizlar', subcat: "Anker murvatlari", icon: 'screw', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 156, name: "Mahkamlovchi shtangalar", price: 20000, cat: 'metizlar', subcat: "Mahkamlovchi shtangalar", icon: 'screw', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 157, name: "Takelaj", price: 20000, cat: 'metizlar', subcat: "Takelaj", icon: 'screw', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-  { id: 158, name: "Qurilish shpilkalari", price: 20000, cat: 'metizlar', subcat: "Qurilish shpilkalari", icon: 'screw', desc: "Tez orada aniq nomi, rasmi va narxi bilan to'ldiriladi." },
-];
-
-const SUBCATS = {
-  oshxona: ["Oshxona anjomlari","Oziq-ovqat mahsulotlarini saqlash","Ovqat pishirish uchun idishlar","Oshxonada tartib","Krujka, stakan va bokallar","Termos va termo krujkalar","Tamaddixona idishlari","Maydalagich va sharbat chiqargichlar","Choynak va qahva idishlari","Pazandachilik aksessuarlari","Oshxona aksessuarlari","Bir martali idish va qadoqlash","Ovqat pishirish uchun shakllar","Suv uchun filtrlar","Ichimlik uchun aksessuarlar","Vino aksessuarlari","Konservalash uchun tovarlar"],
-  saqlash: ["Organayzer va ajratuvchilar","Quti, savat va konteynerlar","Vakuumli paket va qadoqlagichlar","Kiyim uchun qoplamalar","Kir uchun baklar","Poyabzal uchun qoplamalar","Soyabon stendlari"],
-  tozalash: ["Tozalash ishlari uchun inventarlar","Vanna aksessuarlari","Kiyim va poyabzal parvarishi","Hammom va sauna tovarlari","Axlat qutilari va baklar","Qadoqlash va tashish","Tarozilar","Xo'jalik sumkalari","Sumka-aravachalar"],
-  asboblar: ["Elektr asboblar","Kalitlar va otvyotkalar","Slesarlik asboblari","Kesish va arralash asboblari","O'lchov asboblari","Qo'l asboblar to'plami","Kavsharlash uskunalari","Montaj va mahkamlash asboblari","Urish-dastali asboblari","Ustaxona uchun uskunalar","Payvandlash uskunalari","Pnevmouskunalar","Quvur kesuvchi pichoq","Maxsus asboblar"],
-  uskunalar: ["Generatorlar","Kompressorlar","Boshqa qurilish uskunalari","Qurilish changyutgichlari","Beton aralashtirgich","Arralash dastgohlari","Jilvirlash stanoklari","Kompressor aksessuarlari","Parmalash stanoklari","Randalash stanoklari","Tokarlik stanoklari","Vibroplitalar"],
-  yoritish: ["Yoritish uchun aksessuarlar","Svetodiod tasmasi","Lampochkalar","Projektorlar","Patronlar va perexodniklar","Chiroq anjomlari","O'rnatiladigan yoritgichlar","Pol va stol uchun yoritgichlar","Favqulodda uchun yoritgich","LED panellari","Devor uchun yoritgichlar","Sauna uchun yoritgichlar"],
-  boyoq: ["Bo'yash va pardozlash uchun asboblar","Yelim va germetikalar","Aerozol bo'yoqlari","Bo'yoqlar","Qurilish laklari","Gruntovka","Propitkalar","Erituvchilar va tozalagichlar"],
-  pardoz: ["Pol uchun qoplamalar","O'zi yopishadigan plyonka","Plitka va keramogranit","Osma shiplar va qismlar","Gul qog'ozlar","Devor panellari","Bezak va naqsh"],
-  elektr: ["Rozetkalar, vilkalar va o'chirgichlar","Batareyalar","To'lqinli kuchlanish himoyachilari","Tarmoq filtrlar, ajratgichlar va uzaytirgichlar","Eshik jiringlagichlari va domofonlar","Kabellar va simlar","Quyosh panellari"],
-  santexnika: ["Oshxona moykalari va komponentlari","Dush uskunalari","Santexnika armatura va aksessuarlar","Hojatxonalar va o'rnatish","Aralashtirgichlar va butlovchi qismlar","Rakovinalar, yuvinish havzalari va pьedestallar","Nasoslar","Sifonlar","Truboprovod","Suvni tozalash va filtrlash"],
-  materiallar: ["Tom yopma va aksessuarlar","Qurilish aralashmalari","Yomg'ir suv tizimlari","Qoplama materiallari","Izolyatsiya qoplamalari va materiallari","Metall prokat va metall konstruksiyalar"],
-  jihozlar: ["Qurilish tasmalari","Izolyatsiya lentalari","Abraziv moddalar","Drellar, o'ymakorlar va shurup burg'ichlari","Doiralar va disklar","Ta'mirlash uchun materiallar"],
-  himoya: ["Qurilish ko'zoynaklari","Xavfsizlik uskunalari","Himoya niqoblari","Himoya qo'lqoplari"],
-  isitish: ["Sochiq quritgich","Radiator bog'lovchilar","Radiatorlar","Issiq pollar","Isitish konvektorlari","Havo va shlam separatorlari","Isitish qozonlari","Kengaytiradigan baklar"],
-  ventilyatsiya: ["Havoni tortuvchi ventilyatorlar","Kanalli ventilyatorlar","Shamollatish panjaralari va revizion lyuklar","Shamollatish moslamalari","Havo kanallari va butlovchi qismlar"],
-  metizlar: ["Furnitura","Burchaklar va ushlagichlar","Mixlar","Shuruplar va samorezlar","Dyubellar","Shaybalar va gaykalar","Zaklyopkalar","Vintlar va murvatlar","Mayda metall buyumlar","Anker murvatlari","Mahkamlovchi shtangalar","Takelaj","Qurilish shpilkalari"]
-};
-
-const TELEGRAM_USERNAME = "AbdukarimxonAbduxakimovich";
-const BOT_TOKEN = "8987526957:AAHTVJYe9r5nXILdieDAIE-QO3DqoHg0dUA";
-const OWNER_CHAT_ID = "757096628";
-const firebaseConfig = {
-  apiKey: "AIzaSyDtAyKoU9Y1rhQcWkGeaXzDYnd6s2irLG4",
-  authDomain: "eshonguzarm34-ee120.firebaseapp.com",
-  databaseURL: "https://eshonguzarm34-ee120-default-rtdb.firebaseio.com",
-  projectId: "eshonguzarm34-ee120",
-  storageBucket: "eshonguzarm34-ee120.firebasestorage.app",
-  messagingSenderId: "777474833190",
-  appId: "1:777474833190:web:6ec125d84f6d82a8a21fe7"
-};
-firebase.initializeApp(firebaseConfig);
-const db = firebase.database();
-let stockData = {}; // { id: qty } loaded from Google Sheets
+/* Firebase'dan keladigan ma'lumotlar (admin panel boshqaradi) */
+let stockData = {};       // { id: qoldiq }  — yo'q bo'lsa cheklovsiz
 let stockLoaded = false;
+let overrides = {};       // { id: {name, desc, price, discount, hidden, featured, soon} }
+let customProducts = {};  // { id: {id, name, cat, subcat, price, desc} }
 
 /* ---------------- Telegram Mini App integration ---------------- */
-const tg = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
+const tg = (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData) ? window.Telegram.WebApp : null;
+const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
 if (tg) {
   tg.ready();
   tg.expand();
@@ -712,9 +825,17 @@ if (tg) {
   tg.MainButton.setParams({ color: '#D9A441', text_color: '#1F4B49' });
   tg.MainButton.onClick(sendOrder);
 }
+function haptic(kind, arg){
+  try{
+    if(!tg) return;
+    if(kind==='impact') tg.HapticFeedback.impactOccurred(arg);
+    else if(kind==='notify') tg.HapticFeedback.notificationOccurred(arg);
+    else tg.HapticFeedback.selectionChanged();
+  }catch(e){}
+}
 function openTelegramChat(){
-  if (tg) { tg.openTelegramLink(`https://t.me/${TELEGRAM_USERNAME}`); }
-  else { window.open(`https://t.me/${TELEGRAM_USERNAME}`, '_blank'); }
+  const url = `https://t.me/${SHOP_CONFIG.telegramUsername}`;
+  if (tg) { tg.openTelegramLink(url); } else { window.open(url, '_blank'); }
 }
 function updateMainButton(){
   if (!tg) return;
@@ -727,32 +848,101 @@ function updateMainButton(){
   }
 }
 
+/* Mijozni bot xabarlari ro'yxatiga yozib qo'yish (admin "Bot xabarlari" uchun) */
+function registerUser(){
+  if(!db || !tgUser || !tgUser.id) return;
+  db.ref('users/' + tgUser.id).update({
+    first_name: String(tgUser.first_name || '').slice(0, 64),
+    username: String(tgUser.username || '').slice(0, 64),
+    last_seen: Date.now()
+  }).catch(()=>{});
+}
+
 /* ---------------- State (in-memory for this session) ---------------- */
 let cart = {}; // { productId: qty }
 let activeCategory = 'all';
 let deliveryMethod = 'pickup'; // 'delivery' | 'pickup'
 let paymentMethod = 'cash'; // 'cash' | 'card'
 let customerLocation = null; // { lat, lng } | null
+let sending = false;
 
 /* ---------------- Helpers ---------------- */
+function esc(s){
+  return String(s ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
 function formatSom(n){
-  return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " so'm";
+  return Math.round(Number(n)||0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " so'm";
+}
+function categoryById(id){ return CATEGORIES.find(c=>c.id===id); }
+
+/* Asosiy katalog + admin o'zgartirishlari + admin qo'shgan mahsulotlar */
+let productList = [];
+let catCounts = {};  // toifa → sotuvdagi mahsulotlar soni
+const visibleCats = () => CATEGORIES.filter(c => catCounts[c.id]);
+let productMap = new Map();
+function applyOverride(p){
+  const ov = overrides[p.id] || {};
+  const basePrice = Number(ov.price ?? p.price) || 0;
+  const discount = Math.min(90, Math.max(0, Number(ov.discount) || 0));
+  return {
+    ...p,
+    name: ov.name || p.name,
+    desc: ov.desc ?? p.desc ?? '',
+    cat: normalizeCat(ov.cat || p.cat),
+    subcat: ov.subcat ?? p.subcat ?? '',
+    basePrice,
+    discount,
+    price: Math.round(basePrice * (100 - discount) / 100),
+    hidden: !!ov.hidden,
+    featured: !!ov.featured,
+    soon: ov.soon !== undefined ? !!ov.soon : !!p.soon
+  };
+}
+function rebuildProducts(){
+  const custom = Object.values(customProducts || {})
+    .filter(p => p && p.id && p.name)
+    .map(p => ({
+      id: Number(p.id), name: String(p.name), price: Number(p.price) || 0,
+      cat: normalizeCat(p.cat), subcat: p.subcat || '', desc: p.desc || '',
+      icon: (categoryById(normalizeCat(p.cat)) || {}).icon || 'box'
+    }));
+  productList = [...PRODUCTS, ...custom].map(applyOverride).filter(p => !p.hidden)
+    .map(p => ({ ...p, icon: p.icon || (categoryById(p.cat) || {}).icon || 'box' }));
+  catCounts = {};
+  productList.forEach(p => { if(!p.soon) catCounts[p.cat] = (catCounts[p.cat] || 0) + 1; });
+  productMap = new Map(productList.map(p => [String(p.id), p]));
+  // Savatda o'chirilgan yoki sotuvdan olingan mahsulot qolmasin
+  Object.keys(cart).forEach(id => {
+    const p = productMap.get(String(id));
+    if(!p || p.soon) delete cart[id];
+  });
+}
+function findProduct(id){ return productMap.get(String(id)); }
+function stockOf(id){
+  const s = stockData[id];
+  return (stockLoaded && typeof s === 'number') ? s : Infinity;
 }
 function cartCount(){
   return Object.values(cart).reduce((a,b)=>a+b,0);
 }
 function cartTotal(){
   return Object.entries(cart).reduce((sum,[id,qty])=>{
-    const p = PRODUCTS.find(p=>p.id==id);
+    const p = findProduct(id);
     return sum + (p ? p.price*qty : 0);
   },0);
+}
+function priceHtml(p){
+  if(p.discount > 0){
+    return `<div class="price-line"><span class="pprice">${formatSom(p.price)}</span><span class="old-price">${formatSom(p.basePrice)}</span><span class="disc-badge">−${p.discount}%</span></div>`;
+  }
+  return `<div class="pprice">${formatSom(p.price)}</div>`;
 }
 function showToast(msg){
   const t = document.getElementById('toast');
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(window._toastTimer);
-  window._toastTimer = setTimeout(()=>t.classList.remove('show'), 1800);
+  window._toastTimer = setTimeout(()=>t.classList.remove('show'), 2200);
 }
 
 /* ---------------- View switching ---------------- */
@@ -772,9 +962,8 @@ function showView(name){
 /* ---------------- Rendering: badges ---------------- */
 function updateBadges(){
   const n = cartCount();
-  const topB = document.getElementById('topCartBadge');
-  const tabB = document.getElementById('tabCartBadge');
-  [topB, tabB].forEach(el=>{
+  ['topCartBadge','tabCartBadge'].forEach(elId=>{
+    const el = document.getElementById(elId);
     el.textContent = n;
     el.style.display = n>0 ? 'flex' : 'none';
   });
@@ -784,41 +973,54 @@ function updateBadges(){
 function renderHomeChips(){
   const wrap = document.getElementById('homeCategoryChips');
   wrap.innerHTML = CATEGORIES.map(c=>
-    `<button class="chip" onclick="openCatalogWithCategory('${c.id}')">${c.name}</button>`
+    `<button class="chip" onclick="openCatalogWithCategory('${c.id}')">${esc(c.name)}</button>`
   ).join('');
 }
 function renderCategoriesList(){
   const wrap = document.getElementById('categoriesList');
-  const allItem = `
+  const chev = `<svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"></path></svg>`;
+  let html = `
     <div class="cat-item all-item" onclick="openCatalogWithCategory('all')">
       <div class="icon-wrap">${ICONS.box}</div>
-      <div class="cat-name">Barcha mahsulotlar</div>
-      <svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"></path></svg>
+      <div class="cat-name">Barcha mahsulotlar</div>${chev}
     </div>`;
-  const catItems = CATEGORIES.map(c => `
-    <div class="cat-item" onclick="openCatalogWithCategory('${c.id}')">
-      <div class="icon-wrap">${ICONS[c.icon] || ICONS.box}</div>
-      <div class="cat-name">${c.name}</div>
-      <svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"></path></svg>
-    </div>`).join('');
-  wrap.innerHTML = allItem + catItems;
+  CATEGORY_GROUPS.forEach(g=>{
+    const cats = CATEGORIES.filter(c=>c.group===g.id);
+    html += `<div class="subcat-heading">${esc(g.name)}</div>`;
+    html += cats.map(c => {
+      const n = catCounts[c.id] || 0;
+      return `
+      <div class="cat-item ${n ? '' : 'cat-empty'}" onclick="openCatalogWithCategory('${c.id}')">
+        <div class="icon-wrap">${ICONS[c.icon] || ICONS.box}</div>
+        <div class="cat-name">${esc(c.name)}<div class="cat-count">${n ? n + ' ta mahsulot' : 'Tez orada'}</div></div>${chev}
+      </div>`;
+    }).join('');
+  });
+  wrap.innerHTML = html;
 }
+let activeSubcat = null;  // toifa ichida tanlangan bo'lim
 function openCatalogWithCategory(catId){
   activeCategory = catId;
+  activeSubcat = null;
+  document.getElementById('searchInput').value = '';
   showView('catalog');
   renderCatalog();
 }
 function renderFeatured(){
-  const featured = [PRODUCTS[4], PRODUCTS[0], PRODUCTS[7], PRODUCTS[9], PRODUCTS[8]];
+  const sellable = p => p && !p.soon && stockOf(p.id) > 0;
+  let featured = productList.filter(p => p.featured && sellable(p));
+  if(!featured.length){
+    featured = SHOP_CONFIG.defaultFeaturedIds.map(findProduct).filter(sellable);
+  }
   const wrap = document.getElementById('featuredRow');
-  wrap.innerHTML = featured.map(p=>`
+  wrap.innerHTML = featured.slice(0, 10).map(p=>`
     <div class="feat-card">
-      <div class="icon-wrap">${ICONS[p.icon]}</div>
-      <div class="pname">${p.name}</div>
-      <div class="pprice">${formatSom(p.price)}</div>
+      <div class="icon-wrap">${ICONS[p.icon] || ICONS.box}</div>
+      <div class="pname">${esc(p.name)}</div>
+      ${priceHtml(p)}
       <button class="mini-add" onclick="addToCart(${p.id})">Qo'shish</button>
     </div>
-  `).join('');
+  `).join('') || `<div class="empty-note">Hozircha mahsulot yo'q</div>`;
 }
 
 /* ---------------- Rendering: catalog ---------------- */
@@ -826,124 +1028,165 @@ function renderCatalogChips(){
   const wrap = document.getElementById('catalogCategoryChips');
   const chips = [{id:'all', name:'Barchasi'}, ...CATEGORIES];
   wrap.innerHTML = chips.map(c=>
-    `<button class="chip ${activeCategory===c.id?'active':''}" onclick="setActiveCategory('${c.id}')">${c.name}</button>`
+    `<button class="chip ${activeCategory===c.id?'active':''}" onclick="setActiveCategory('${c.id}')">${esc(c.name)}</button>`
   ).join('');
 }
 function setActiveCategory(id){
   activeCategory = id;
+  activeSubcat = null;
   renderCatalog();
+  document.querySelector('main').scrollTo(0,0);
+}
+function openSubcat(i){
+  activeSubcat = (SUBCATS[activeCategory] || [])[i] ?? '__other';
+  renderCatalog();
+  document.querySelector('main').scrollTo(0,0);
+}
+function catalogBack(){
+  if(activeSubcat !== null){ activeSubcat = null; renderCatalog(); return; }
+  showView('categories');
 }
 function productCardHtml(p){
   const qty = cart[p.id] || 0;
-  const catName = CATEGORIES.find(c=>c.id===p.cat).name;
-  const stock = stockData[p.id];
-  const outOfStock = stockLoaded && stock !== undefined && stock <= 0;
-  const atStockLimit = stockLoaded && stock !== undefined && qty >= stock;
+  const cat = categoryById(p.cat);
+  const stock = stockOf(p.id);
+  let action;
+  if(p.soon){
+    action = `<div class="soon-note">Tez orada</div>`;
+  } else if(stock <= 0){
+    action = `<div class="out-of-stock">Tugagan</div>`;
+  } else if(qty > 0){
+    action = `
+      <div class="stepper">
+        <button onclick="changeQty(${p.id}, -1)" aria-label="Kamaytirish">−</button>
+        <span>${qty}</span>
+        <button onclick="changeQty(${p.id}, 1)" ${qty >= stock ? 'disabled' : ''} aria-label="Ko'paytirish">+</button>
+      </div>`;
+  } else {
+    action = `<button class="add-btn" onclick="addToCart(${p.id})">Savatga qo'shish</button>`;
+  }
   return `
       <div class="card">
-        <div class="icon-wrap">${ICONS[p.icon]}</div>
-        <div class="pcat">${catName}</div>
-        <div class="pname">${p.name}</div>
-        <div class="pprice">${formatSom(p.price)}</div>
-        ${outOfStock ? `
-          <div class="out-of-stock">Tugagan</div>
-        ` : qty>0 ? `
-          <div class="stepper">
-            <button onclick="changeQty(${p.id}, -1)" aria-label="Kamaytirish">−</button>
-            <span>${qty}</span>
-            <button onclick="changeQty(${p.id}, 1)" ${atStockLimit ? 'disabled' : ''} aria-label="Ko'paytirish">+</button>
-          </div>
-        ` : `<button class="add-btn" onclick="addToCart(${p.id})">Savatga qo'shish</button>`}
+        <div class="icon-wrap">${ICONS[p.icon] || ICONS.box}</div>
+        <div class="pcat">${esc(cat ? cat.name : '')}</div>
+        <div class="pname">${esc(p.name)}</div>
+        ${p.desc ? `<div class="pdesc">${esc(p.desc)}</div>` : ''}
+        ${p.soon ? '' : priceHtml(p)}
+        ${action}
       </div>
     `;
 }
 function renderCatalog(){
   renderCatalogChips();
   const titleEl = document.getElementById('catalogTitle');
-  if(titleEl){
-    titleEl.textContent = activeCategory==='all' ? 'Barcha mahsulotlar' : (CATEGORIES.find(c=>c.id===activeCategory)?.name || 'Toifa');
-  }
+  titleEl.textContent = activeCategory==='all' ? 'Barcha mahsulotlar' : (categoryById(activeCategory)?.name || 'Toifa');
   const query = (document.getElementById('searchInput').value || '').toLowerCase().trim();
   const grid = document.getElementById('catalogGrid');
+  // Sotuvdagilar avval, "tez orada"lar oxirida
+  const ordered = list => [...list.filter(p=>!p.soon), ...list.filter(p=>p.soon)];
 
-  // Flat view: "Barchasi" or an active search query
+  // Tekis ko'rinish: "Barchasi" yoki qidiruv
   if(activeCategory==='all' || query){
-    const items = PRODUCTS.filter(p=>{
+    const items = ordered(productList.filter(p=>{
       const matchCat = activeCategory==='all' || p.cat===activeCategory;
-      const matchQuery = !query || p.name.toLowerCase().includes(query);
+      const matchQuery = !query || p.name.toLowerCase().includes(query) || (p.desc||'').toLowerCase().includes(query);
       return matchCat && matchQuery;
-    });
-    if(items.length===0){
-      grid.innerHTML = `<div class="empty-note" style="grid-column:1/-1;">Hech narsa topilmadi. Boshqa so'z bilan qidirib ko'ring.</div>`;
-      return;
-    }
-    grid.innerHTML = items.map(productCardHtml).join('');
+    }));
+    grid.className = 'grid';
+    grid.innerHTML = items.length
+      ? items.map(productCardHtml).join('')
+      : `<div class="empty-note" style="grid-column:1/-1;">Hech narsa topilmadi. Boshqa so'z bilan qidirib ko'ring.</div>`;
     return;
   }
 
-  // Grouped-by-subcategory view for a specific category
-  const catProducts = PRODUCTS.filter(p=>p.cat===activeCategory);
+  const catProducts = productList.filter(p=>p.cat===activeCategory);
   const subcatList = SUBCATS[activeCategory] || [];
-  const seen = new Set();
-  let html = '';
-  subcatList.forEach(sc=>{
-    seen.add(sc);
-    const items = catProducts.filter(p=>p.subcat===sc);
-    html += `<div class="subcat-heading">${sc}</div>`;
-    if(items.length===0){
-      html += `<div class="empty-note subcat-empty">Hozircha mahsulot yo'q</div>`;
-    } else {
-      html += `<div class="grid">${items.map(productCardHtml).join('')}</div>`;
-    }
-  });
-  // Any product whose subcat isn't in the official list yet
-  const leftover = catProducts.filter(p=>!seen.has(p.subcat));
-  if(leftover.length){
-    html += `<div class="subcat-heading">Boshqalar</div><div class="grid">${leftover.map(productCardHtml).join('')}</div>`;
+  const leftover = catProducts.filter(p=>!subcatList.includes(p.subcat));
+  const gridOf = items => items.length
+    ? (grid.className = 'grid', ordered(items).map(productCardHtml).join(''))
+    : (grid.className = '', `<div class="empty-note">Bu bo'limda hozircha mahsulot yo'q.<br>Tez orada qo'shiladi.</div>`);
+
+  // Ichki bo'limi yo'q toifa — mahsulotlar darhol
+  if(!subcatList.length){
+    grid.innerHTML = gridOf(catProducts);
+    return;
   }
-  grid.outerHTML = `<div id="catalogGrid">${html}</div>`;
+  // Bo'lim tanlangan — shu bo'lim mahsulotlari
+  if(activeSubcat !== null){
+    const items = activeSubcat === '__other' ? leftover : catProducts.filter(p=>p.subcat===activeSubcat);
+    titleEl.textContent = activeSubcat === '__other' ? 'Boshqalar' : activeSubcat;
+    grid.innerHTML = gridOf(items);
+    return;
+  }
+  // Toifa ochildi — barcha ichki bo'limlar ro'yxati (Ozon'dagidek)
+  const chev = `<svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"></path></svg>`;
+  const row = (label, n, onclick) => `
+    <div class="cat-item ${n ? '' : 'cat-empty'}" onclick="${onclick}">
+      <div class="cat-name">${esc(label)}<div class="cat-count">${n ? n + ' ta mahsulot' : 'Tez orada'}</div></div>${chev}
+    </div>`;
+  let html = '<div class="cat-list">';
+  subcatList.forEach((sc, i)=>{
+    html += row(sc, catProducts.filter(p=>p.subcat===sc && !p.soon).length, `openSubcat(${i})`);
+  });
+  if(leftover.length) html += row('Boshqalar', leftover.length, `openSubcat(-1)`);
+  html += '</div>';
+  grid.className = '';
+  grid.innerHTML = html;
 }
 
 /* ---------------- Cart actions ---------------- */
+function refreshAll(){
+  updateBadges();
+  renderFeatured();
+  renderHomeChips();
+  renderCatalog();
+  if(document.getElementById('view-categories').classList.contains('active')) renderCategoriesList();
+  const cartView = document.getElementById('view-cart');
+  // Mijoz formani to'ldirayotgan bo'lsa, savatni qayta chizmaymiz (fokus yo'qolmasin)
+  const typing = cartView.contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName);
+  if(cartView.classList.contains('active') && !typing) renderCart();
+  updateMainButton();
+}
 function addToCart(id){
-  const stock = stockData[id];
-  if(stockLoaded && stock !== undefined && stock <= 0){
-    showToast("Bu mahsulot tugagan");
+  const p = findProduct(id);
+  if(!p || p.soon) return;
+  if(stockOf(id) <= (cart[id]||0)){
+    showToast(stockOf(id) <= 0 ? "Bu mahsulot tugagan" : "Omborda shuncha qoldi: " + stockOf(id));
     return;
   }
   cart[id] = (cart[id]||0) + 1;
-  updateBadges();
-  renderCatalog();
-  updateMainButton();
+  refreshAll();
   showToast("Savatga qo'shildi");
-  tg && tg.HapticFeedback.impactOccurred('light');
+  haptic('impact','light');
 }
 function changeQty(id, delta){
   if(!cart[id]) return;
-  const stock = stockData[id];
-  if(delta > 0 && stockLoaded && stock !== undefined && cart[id] >= stock){
-    showToast("Omborda shuncha qoldi: " + stock);
+  if(delta > 0 && cart[id] >= stockOf(id)){
+    showToast("Omborda shuncha qoldi: " + stockOf(id));
     return;
   }
   cart[id] += delta;
   if(cart[id] <= 0) delete cart[id];
-  updateBadges();
-  renderCatalog();
-  renderCart();
-  updateMainButton();
+  refreshAll();
 }
 function removeFromCart(id){
   delete cart[id];
-  updateBadges();
-  renderCart();
-  renderCatalog();
-  updateMainButton();
+  refreshAll();
 }
 
 /* ---------------- Rendering: cart view ---------------- */
+// Formadagi qiymatlar savat qayta chizilganda yo'qolmasligi uchun
+const form = { name: '', phone: '', address: '' };
+function captureForm(){
+  ['custName','custPhone','custAddress'].forEach((elId, i)=>{
+    const el = document.getElementById(elId);
+    if(el) form[['name','phone','address'][i]] = el.value;
+  });
+}
 function renderCart(){
+  captureForm();
   const wrap = document.getElementById('cartContent');
-  const ids = Object.keys(cart);
+  const ids = Object.keys(cart).filter(id=>findProduct(id));
   if(ids.length===0){
     wrap.innerHTML = `
       <div class="empty-note">
@@ -954,25 +1197,26 @@ function renderCart(){
     return;
   }
   const rows = ids.map(id=>{
-    const p = PRODUCTS.find(p=>p.id==id);
+    const p = findProduct(id);
     const qty = cart[id];
     return `
       <div class="cart-row">
-        <div class="icon-wrap">${ICONS[p.icon]}</div>
+        <div class="icon-wrap">${ICONS[p.icon] || ICONS.box}</div>
         <div class="info">
-          <div class="pname">${p.name}</div>
-          <div class="pprice">${formatSom(p.price)} × ${qty}</div>
+          <div class="pname">${esc(p.name)}</div>
+          <div class="pprice">${formatSom(p.price)} × ${qty}${p.discount ? ` <span class="disc-badge">−${p.discount}%</span>` : ''}</div>
         </div>
         <div class="stepper">
           <button onclick="changeQty(${p.id}, -1)" aria-label="Kamaytirish">−</button>
           <span>${qty}</span>
-          <button onclick="changeQty(${p.id}, 1)" aria-label="Ko'paytirish">+</button>
+          <button onclick="changeQty(${p.id}, 1)" ${qty >= stockOf(p.id) ? 'disabled' : ''} aria-label="Ko'paytirish">+</button>
         </div>
         <button class="remove" onclick="removeFromCart(${p.id})">O'chirish</button>
       </div>
     `;
   }).join('');
 
+  const isPickup = deliveryMethod==='pickup';
   wrap.innerHTML = `
     ${rows}
     <div class="totals">
@@ -982,11 +1226,11 @@ function renderCart(){
     <div class="form-block">
       <label>Yetkazib berish usuli</label>
       <div class="method-row" id="deliveryRow">
-        <button type="button" class="method-btn ${deliveryMethod==='pickup'?'active':''}" data-value="pickup" onclick="setDeliveryMethod('pickup')">
+        <button type="button" class="method-btn ${isPickup?'active':''}" data-value="pickup" onclick="setDeliveryMethod('pickup')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-6 9 6"></path><path d="M4 10v9h16v-9"></path><path d="M9 19v-6h6v6"></path></svg>
           O'zim olib ketaman
         </button>
-        <button type="button" class="method-btn ${deliveryMethod==='delivery'?'active':''}" data-value="delivery" onclick="setDeliveryMethod('delivery')">
+        <button type="button" class="method-btn ${!isPickup?'active':''}" data-value="delivery" onclick="setDeliveryMethod('delivery')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v9H3z"></path><path d="M14 10h4l3 3v3h-7z"></path><circle cx="7" cy="18" r="1.6"></circle><circle cx="18" cy="18" r="1.6"></circle></svg>
           Yetkazib berish
         </button>
@@ -1005,25 +1249,25 @@ function renderCart(){
       </div>
 
       <label for="custName">Ismingiz</label>
-      <input type="text" id="custName" placeholder="Ism familiyangiz">
+      <input type="text" id="custName" maxlength="80" placeholder="Ism familiyangiz" value="${esc(form.name)}">
       <label for="custPhone">Telefon raqamingiz</label>
-      <input type="tel" id="custPhone" placeholder="+998 90 123 45 67">
-      <label for="custAddress" id="addressLabel">${deliveryMethod==='pickup' ? "Manzil (ixtiyoriy)" : "Yetkazib berish manzili"}</label>
-      <textarea id="custAddress" rows="2" placeholder="Shahar, tuman, mo'ljal"></textarea>
-      <div id="locationBlock" style="${deliveryMethod==='pickup' ? 'display:none;' : ''}">
-        <button type="button" class="location-btn" id="locationBtn" onclick="shareLocation()">
+      <input type="tel" id="custPhone" maxlength="20" placeholder="+998 90 123 45 67" value="${esc(form.phone)}">
+      <label for="custAddress" id="addressLabel">${isPickup ? "Manzil (ixtiyoriy)" : "Yetkazib berish manzili"}</label>
+      <textarea id="custAddress" rows="2" maxlength="300" placeholder="Shahar, tuman, mo'ljal">${esc(form.address)}</textarea>
+      <div id="locationBlock" style="${isPickup ? 'display:none;' : ''}">
+        <button type="button" class="location-btn ${customerLocation ? 'confirmed' : ''}" id="locationBtn" onclick="shareLocation()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"></path><circle cx="12" cy="10" r="2.5"></circle></svg>
-          <span id="locationBtnText">Joylashuvni ulash (ixtiyoriy)</span>
+          <span id="locationBtnText">${customerLocation ? "✅ Joylashuv ulandi" : "Joylashuvni ulash (ixtiyoriy)"}</span>
         </button>
       </div>
-      <div class="field-hint" id="addressHint" style="${deliveryMethod==='pickup' ? '' : 'display:none;'}">Do'kon manzili: [manzilingizni shu yerga yozib qo'ying]</div>
+      ${SHOP_CONFIG.storeAddress ? `<div class="field-hint" id="addressHint" style="${isPickup ? '' : 'display:none;'}">Do'kon manzili: ${esc(SHOP_CONFIG.storeAddress)}</div>` : ''}
     </div>
-    <button class="order-btn" onclick="sendOrder()">
+    <button class="order-btn" id="orderBtn" onclick="sendOrder()">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"></path><path d="M22 2l-7 20-4-9-9-4 20-7z"></path></svg>
-      Telegram orqali buyurtma berish
+      Buyurtma berish
     </button>
     <button class="copy-btn" onclick="copyOrderText()">Buyurtma matnini nusxalash</button>
-    <div class="form-note">Tugmani bosganda Telegram ochiladi va buyurtma matni tayyor holda @${TELEGRAM_USERNAME} ga yuborish uchun qo'yiladi.</div>
+    <div class="form-note">Buyurtmangiz do'konga yuboriladi, tez orada siz bilan bog'lanamiz. Savollar bo'lsa: <a href="#" onclick="openTelegramChat(); return false;">@${esc(SHOP_CONFIG.telegramUsername)}</a></div>
   `;
 }
 
@@ -1033,9 +1277,10 @@ function setDeliveryMethod(val){
     b.classList.toggle('active', b.dataset.value===val);
   });
   document.getElementById('addressLabel').textContent = val==='pickup' ? "Manzil (ixtiyoriy)" : "Yetkazib berish manzili";
-  document.getElementById('addressHint').style.display = val==='pickup' ? '' : 'none';
+  const hint = document.getElementById('addressHint');
+  if(hint) hint.style.display = val==='pickup' ? '' : 'none';
   document.getElementById('locationBlock').style.display = val==='pickup' ? 'none' : '';
-  tg && tg.HapticFeedback.selectionChanged();
+  haptic('select');
 }
 function shareLocation(){
   if(!navigator.geolocation){
@@ -1050,12 +1295,12 @@ function shareLocation(){
       customerLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
       btn.classList.add('confirmed');
       btnText.textContent = "✅ Joylashuv ulandi";
-      tg && tg.HapticFeedback.notificationOccurred('success');
+      haptic('notify','success');
     },
     () => {
       btnText.textContent = "Joylashuvni ulash (ixtiyoriy)";
       showToast("Joylashuvga ruxsat berilmadi");
-      tg && tg.HapticFeedback.notificationOccurred('error');
+      haptic('notify','error');
     },
     { enableHighAccuracy: true, timeout: 10000 }
   );
@@ -1065,138 +1310,141 @@ function setPaymentMethod(val){
   document.querySelectorAll('#paymentRow .method-btn').forEach(b=>{
     b.classList.toggle('active', b.dataset.value===val);
   });
-  tg && tg.HapticFeedback.selectionChanged();
+  haptic('select');
 }
 
 /* ---------------- Order building ---------------- */
-function buildOrderText(){
-  const name = document.getElementById('custName').value.trim();
-  const phone = document.getElementById('custPhone').value.trim();
-  const address = document.getElementById('custAddress').value.trim();
-  const deliveryLabel = deliveryMethod==='pickup' ? "O'zim olib ketaman" : "Yetkazib berish";
-  const paymentLabel = paymentMethod==='card' ? "Karta orqali" : "Naqd pul";
+function buildOrder(){
+  captureForm();
+  const name = form.name.trim();
+  const phone = form.phone.trim();
+  const address = form.address.trim();
+  const items = Object.keys(cart).map(id=>{
+    const p = findProduct(id);
+    return p ? { id: Number(p.id), name: p.name, qty: cart[id], price: p.price } : null;
+  }).filter(Boolean);
+  const total = items.reduce((s,i)=>s + i.price*i.qty, 0);
 
-  const lines = Object.keys(cart).map(id=>{
-    const p = PRODUCTS.find(p=>p.id==id);
-    const qty = cart[id];
-    return `• ${p.name} x${qty} — ${formatSom(p.price*qty)}`;
-  });
+  let error = '';
+  if(!items.length) error = "Savat bo'sh";
+  else if(!name) error = "Ismingizni kiriting";
+  else if(phone.replace(/\D/g,'').length < 9) error = "Telefon raqamini to'liq kiriting";
+  else if(deliveryMethod==='delivery' && !address) error = "Yetkazib berish manzilini kiriting";
 
-  const addressLine = deliveryMethod==='pickup'
-    ? (address ? `Manzil (izoh): ${address}` : `Manzil: — (o'zi olib ketadi)`)
-    : `Manzil: ${address || '—'}`;
-  const locationLine = (deliveryMethod==='delivery' && customerLocation)
-    ? `\nJoylashuv: https://maps.google.com/?q=${customerLocation.lat},${customerLocation.lng}`
-    : '';
+  const order = {
+    createdAt: Date.now(),
+    status: 'yangi',
+    customer: {
+      name, phone, address,
+      ...(deliveryMethod==='delivery' && customerLocation ? { location: customerLocation } : {})
+    },
+    items, total,
+    delivery: deliveryMethod,
+    payment: paymentMethod,
+    ...(tgUser ? { tgUser: { id: tgUser.id, username: tgUser.username || '' } } : {})
+  };
+  return { error, order };
+}
+function orderText(order){
+  const c = order.customer;
+  const lines = order.items.map(i=>`• ${i.name} x${i.qty} — ${formatSom(i.price*i.qty)}`);
+  const addressLine = order.delivery==='pickup'
+    ? (c.address ? `Manzil (izoh): ${c.address}` : `Manzil: — (o'zi olib ketadi)`)
+    : `Manzil: ${c.address || '—'}`;
+  const locationLine = c.location ? `\nJoylashuv: https://maps.google.com/?q=${c.location.lat},${c.location.lng}` : '';
+  return `Yangi buyurtma — Eshonguzar M34
 
-  return {
-    valid: !!(name && phone && (deliveryMethod==='pickup' || address)),
-    text:
-`Yangi buyurtma — Eshonguzar M34
-
-Mijoz: ${name || '—'}
-Telefon: ${phone || '—'}
-Yetkazib berish: ${deliveryLabel}
-To'lov: ${paymentLabel}
+Mijoz: ${c.name || '—'}
+Telefon: ${c.phone || '—'}
+Yetkazib berish: ${order.delivery==='pickup' ? "O'zim olib ketaman" : "Yetkazib berish"}
+To'lov: ${order.payment==='card' ? "Karta orqali" : "Naqd pul"}
 ${addressLine}${locationLine}
 
 Mahsulotlar:
 ${lines.join('\n')}
 
-Jami: ${formatSom(cartTotal())}`
-  };
+Jami: ${formatSom(order.total)}`;
 }
 
-function sendOrder(){
-  const order = buildOrderText();
-  if(!order.valid){
-    showToast("Ism, telefon va manzilni to'ldiring");
-    tg && tg.HapticFeedback.notificationOccurred('error');
+function setSending(on){
+  sending = on;
+  const btn = document.getElementById('orderBtn');
+  if(btn) btn.disabled = on;
+  if(tg){ on ? tg.MainButton.showProgress(false) : tg.MainButton.hideProgress(); }
+}
+
+async function sendOrder(){
+  if(sending) return;
+  const { error, order } = buildOrder();
+  if(error){
+    showToast(error);
+    haptic('notify','error');
     return;
   }
-  const purchased = { ...cart };
-  const itemsSummary = Object.keys(purchased).map(id=>{
-    const p = PRODUCTS.find(p=>p.id==id);
-    return `${p.name} x${purchased[id]}`;
-  }).join(', ');
-
-  tg && tg.MainButton.showProgress(false);
-  fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: OWNER_CHAT_ID, text: order.text })
-  })
-  .then(res => res.json())
-  .then(data => {
-    tg && tg.MainButton.hideProgress();
-    if (data.ok) {
-      tg && tg.HapticFeedback.notificationOccurred('success');
-      showToast("Buyurtma yuborildi! ✅");
-
-      // Log order + decrement stock in Firebase (best-effort, doesn't block UI)
-      db.ref('orders').push({
-        date: new Date().toISOString(),
-        name: document.getElementById('custName').value.trim(),
-        phone: document.getElementById('custPhone').value.trim(),
-        address: document.getElementById('custAddress').value.trim(),
-        items: itemsSummary,
-        total: cartTotal(),
-        purchased: purchased,
-        payment: paymentMethod === 'card' ? "Karta orqali" : "Naqd pul",
-        delivery: deliveryMethod === 'pickup' ? "O'zim olib ketaman" : "Yetkazib berish",
-        status: 'Yangi'
-      }).then(()=>{
-        Object.keys(purchased).forEach(id=>{
-          db.ref('stock/' + id).transaction(current => Math.max(0, (current || 0) - purchased[id]));
-          if(stockData[id] !== undefined) stockData[id] = Math.max(0, stockData[id] - purchased[id]);
-        });
-      }).catch(()=>{});
-
-      cart = {};
-      customerLocation = null;
-      updateBadges();
-      renderCart();
-      renderCatalog();
-      updateMainButton();
-    } else {
-      throw new Error(data.description || 'send failed');
-    }
-  })
-  .catch(() => {
-    tg && tg.MainButton.hideProgress();
-    // Fallback: copy the order text and open the chat manually
-    navigator.clipboard && navigator.clipboard.writeText(order.text).catch(()=>{});
-    tg && tg.HapticFeedback.notificationOccurred('warning');
-    showToast("Avtomatik yuborilmadi, chat ochilyapti...");
+  setSending(true);
+  let orderId;
+  try{
+    // 1) Buyurtma bazaga yoziladi — admin panelda darhol ko'rinadi
+    if(!db) throw new Error('no-db');
+    const ref = db.ref('orders').push();
+    orderId = ref.key;
+    await ref.set(order);
+  } catch(e){
+    // Baza ishlamasa: matnni nusxalab, egasining chatini ochamiz
+    setSending(false);
+    const text = orderText(order);
+    navigator.clipboard && navigator.clipboard.writeText(text).catch(()=>{});
+    haptic('notify','warning');
+    showToast("Avtomatik yuborilmadi, matn nusxalandi — chatga joylang");
     openTelegramChat();
-  });
+    return;
+  }
+
+  // 2) Egasiga Telegram xabar (server orqali — token sahifada saqlanmaydi)
+  if(SHOP_CONFIG.orderNotifyUrl){
+    fetch(SHOP_CONFIG.orderNotifyUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId, order, initData: tg ? tg.initData : '' })
+    }).catch(()=>{});
+  }
+
+  setSending(false);
+  haptic('notify','success');
+  showToast("Buyurtma qabul qilindi! ✅");
+  cart = {};
+  customerLocation = null;
+  refreshAll();
+  renderCart();
 }
 
 function copyOrderText(){
-  const order = buildOrderText();
-  navigator.clipboard.writeText(order.text).then(()=>{
+  const { order } = buildOrder();
+  navigator.clipboard.writeText(orderText(order)).then(()=>{
     showToast("Nusxalandi");
   }).catch(()=>{
     showToast("Nusxalab bo'lmadi");
   });
 }
 
-function loadStock(){
-  db.ref('stock').on('value', (snapshot) => {
-    stockData = snapshot.val() || {};
-    stockLoaded = true;
-    renderFeatured();
-    renderCatalog();
-  }, () => { /* ombor yuklanmasa, cheklovsiz ishlayveradi */ });
+/* ---------------- Firebase listeners ---------------- */
+function listen(path, apply){
+  if(!db) return;
+  db.ref(path).on('value', snap => {
+    apply(snap.val() || {});
+    rebuildProducts();
+    refreshAll();
+  }, () => { /* yuklanmasa, mavjud ma'lumot bilan ishlayveradi */ });
 }
 
 /* ---------------- Init ---------------- */
+rebuildProducts();
 renderHomeChips();
-renderFeatured();
-renderCatalog();
-updateBadges();
-updateMainButton();
-loadStock();
+refreshAll();
+listen('stock', v => { stockData = v; stockLoaded = true; });
+listen('overrides', v => { overrides = v; });
+listen('custom_products', v => { customProducts = v; });
+registerUser();
 </script>
 
 </body>
