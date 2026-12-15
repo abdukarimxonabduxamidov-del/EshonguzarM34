@@ -7,7 +7,15 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-database-compat.js"></script>
-<title>Eshonguzar M34 — Ho'jalik va qurilish mollari</title>
+<title>Eshonguzar M34 — Qurilish va xo'jalik mollari do'koni</title>
+<meta name="description" content="Eshonguzar M34 — qurilish va xo'jalik mollari do'koni. Asboblar, santexnika, elektr, bo'yoq, metizlar, oshxona buyumlari. Onlayn buyurtma va yetkazib berish. Строительные и хозяйственные товары.">
+<link rel="canonical" href="https://abdukarimxonabduxamidov-del.github.io/EshonguzarM34/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Eshonguzar M34 — Qurilish va xo'jalik mollari">
+<meta property="og:description" content="Asboblar, santexnika, elektr, bo'yoq, metizlar va uy-ro'zg'or buyumlari. Onlayn buyurtma bering.">
+<meta property="og:url" content="https://abdukarimxonabduxamidov-del.github.io/EshonguzarM34/">
+<meta property="og:locale" content="uz_UZ">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"HardwareStore","name":"Eshonguzar M34","url":"https://abdukarimxonabduxamidov-del.github.io/EshonguzarM34/","description":"Qurilish va xo'jalik mollari do'koni","sameAs":["https://t.me/EshonguzarM34Bot"]}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
@@ -932,6 +940,29 @@ function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<'
 function formatSom(n){ return Math.round(Number(n)||0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " so'm"; }
 function categoryById(id){ return CATEGORIES.find(c=>c.id===id); }
 function safeImg(u){ return typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/.test(u) ? u : ''; }
+// Mahsulot rasmi: https havola yoki admin yuklagan rasm (bazada images/<kalit>)
+function safeProdImg(u){ return typeof u === 'string' && /^img:[A-Za-z0-9_-]{6,40}$/.test(u) ? u : safeImg(u); }
+const BLANK_IMG = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+const IMG_CACHE = {}, IMG_LOAD = {};
+function imgAttr(v){
+  if(String(v).startsWith('img:')){
+    const k = v.slice(4);
+    if(IMG_CACHE[k]) return `src="${IMG_CACHE[k]}"`;
+    clearTimeout(window._hydT); window._hydT = setTimeout(hydrateImgs, 0);
+    return `src="${BLANK_IMG}" data-img="${esc(k)}"`;
+  }
+  return `src="${esc(v)}"`;
+}
+function loadDbImg(k){
+  if(!IMG_LOAD[k]) IMG_LOAD[k] = (db ? db.ref('images/' + k).once('value').then(s => s.val() || '') : Promise.resolve(''))
+    .then(v => { const ok = typeof v === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v); return (IMG_CACHE[k] = ok ? v : ''); }).catch(() => '');
+  return IMG_LOAD[k];
+}
+async function hydrateImgs(){
+  const els = [...document.querySelectorAll('img[data-img]')];
+  await Promise.all([...new Set(els.map(e => e.dataset.img))].map(loadDbImg));
+  els.forEach(e => { const u = IMG_CACHE[e.dataset.img]; e.removeAttribute('data-img'); if(u) e.src = u; else e.dispatchEvent(new Event('error')); });
+}
 function showToast(msg){
   const t = document.getElementById('toast');
   t.textContent = msg; t.classList.add('show');
@@ -950,7 +981,7 @@ function applyOverride(p){
     name: ov.name || p.name,
     desc: ov.desc ?? p.desc ?? '',
     cat, subcat: ov.subcat ?? p.subcat ?? '',
-    image: safeImg(ov.image || p.image),
+    image: safeProdImg(ov.image || p.image),
     brand: String(ov.brand ?? p.brand ?? '').trim(),
     icon: p.icon || (categoryById(cat) || {}).icon || 'box',
     basePrice, discount,
@@ -982,7 +1013,7 @@ function imgHtml(p, cls){
   const [bg, fg] = catColor(p.cat);
   const icon = ICONS[p.icon] || ICONS.box;
   if(p.image){
-    return `<div class="${cls}" style="background:#fff"><img src="${esc(p.image)}" alt="" loading="lazy" onerror="this.parentNode.style.background='${bg}';this.parentNode.style.color='${fg}';this.outerHTML=ICONS['${esc(p.icon)}']||ICONS.box"></div>`;
+    return `<div class="${cls}" style="background:#fff"><img ${imgAttr(p.image)} alt="" loading="lazy" onerror="this.parentNode.style.background='${bg}';this.parentNode.style.color='${fg}';this.outerHTML=ICONS['${esc(p.icon)}']||ICONS.box"></div>`;
   }
   return `<div class="${cls}" style="background:${bg}; color:${fg}">${icon}</div>`;
 }
@@ -1201,7 +1232,7 @@ function renderStory(){
     if(p){
       const [bg, fg] = catColor(p.cat);
       media = `<div class="sv-prod th-${theme}">
-        <div class="big">${p.image ? `<img src="${esc(p.image)}" alt="">` : (ICONS[p.icon] || ICONS.box)}</div>
+        <div class="big">${p.image ? `<img ${imgAttr(p.image)} alt="">` : (ICONS[p.icon] || ICONS.box)}</div>
         <div class="tagline">${esc(sl.tagline || '')}</div>
         <h4>${esc(p.name)}</h4>
         <div class="pr">${formatSom(p.price)}${p.discount ? `<s>${formatSom(p.basePrice)}</s>` : ''}</div>
@@ -1856,9 +1887,9 @@ async function sendOrder(){
     openTelegramChat();
     return;
   }
-  if(SHOP_CONFIG.orderNotifyUrl){
-    fetch(SHOP_CONFIG.orderNotifyUrl, { method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ orderId, order, initData: tg ? tg.initData : '' }) }).catch(()=>{});
+  const notifyUrl = safeImg((content.settings && content.settings.notifyUrl) || SHOP_CONFIG.orderNotifyUrl || '');
+  if(notifyUrl){
+    fetch(notifyUrl, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ orderId }) }).catch(()=>{});
   }
   setSending(false);
   haptic('notify','success');
