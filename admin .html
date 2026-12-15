@@ -1,0 +1,2046 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#FFFFFF">
+<title>Boshqaruv paneli — Eshonguzar M34</title>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-auth-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-database-compat.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<script>
+/* =====================================================================
+   Eshonguzar M34 — umumiy katalog va sozlamalar
+   Bu fayl index.html (do'kon) va admin.html (boshqaruv) uchun YAGONA manba.
+   Mahsulot qo'shish/o'zgartirishni admin panel orqali qiling — u Firebase'ga
+   yoziladi va bu fayldagi asosiy ma'lumot ustidan qo'llanadi.
+   ===================================================================== */
+
+/* ---------- Sozlamalar ---------- */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDtAyKoU9Y1rhQcWkGeaXzDYnd6s2irLG4",
+  authDomain: "eshonguzarm34-ee120.firebaseapp.com",
+  databaseURL: "https://eshonguzarm34-ee120-default-rtdb.firebaseio.com",
+  projectId: "eshonguzarm34-ee120",
+  storageBucket: "eshonguzarm34-ee120.firebasestorage.app",
+  messagingSenderId: "777474833190",
+  appId: "1:777474833190:web:6ec125d84f6d82a8a21fe7"
+};
+
+const SHOP_CONFIG = {
+  telegramUsername: "AbdukarimxonAbduxakimovich",
+  // Do'kon manzili ("O'zim olib ketaman" tanlanganda ko'rsatiladi). Bo'sh qoldirilsa ko'rinmaydi.
+  storeAddress: "",
+  // Cloudflare Worker manzili (worker.js). Buyurtma haqida egasiga Telegram xabar yuboradi.
+  // Bo'sh bo'lsa ham buyurtma bazaga yoziladi va admin panelda ko'rinadi.
+  orderNotifyUrl: "",
+  // Admin "Asosiy sahifada" belgilamagan bo'lsa, shu mahsulotlar ko'rsatiladi
+  defaultFeaturedIds: [5, 1, 8, 10, 9]
+};
+
+/* ---------- Buyurtma holatlari ---------- */
+const STATUS_LABELS = { yangi: "Yangi", jarayonda: "Jarayonda", yetkazildi: "Yetkazildi", bekor: "Bekor qilindi" };
+
+/* ---------- Katalog ----------
+   Yangi mahsulotlarni admin paneldagi "+ Yangi mahsulot" orqali qo'shing.
+   Mahsuloti yo'q bo'limlar do'konda ko'rinmaydi. */
+const CATEGORY_GROUPS = [
+  { id: 'qurilish', name: "Qurilish va ta'mirlash" },
+  { id: 'uy', name: "Uy va xo'jalik" }
+];
+
+// Ozon "Qurilish va ta'mirlash" tuzilmasi (ozon.uz, 2026-yil dekabr)
+const CATEGORIES = [
+  { id: 'asboblar', group: 'qurilish', name: "Asboblar", icon: 'hammer' },
+  { id: 'jihozlar', group: 'qurilish', name: "Materiallar va jihozlar", icon: 'tape' },
+  { id: 'santexnika', group: 'qurilish', name: "Santexnika", icon: 'pipe' },
+  { id: 'suv', group: 'qurilish', name: "Suv ta'minoti", icon: 'pipe' },
+  { id: 'boyoq', group: 'qurilish', name: "Bo'yoq va lak materiallari", icon: 'paintcan' },
+  { id: 'pardoz', group: 'qurilish', name: "Pardozlash materiallari", icon: 'board' },
+  { id: 'materiallar', group: 'qurilish', name: "Qurilish materiallari", icon: 'cement' },
+  { id: 'eshik', group: 'qurilish', name: "Eshiklar, derazalar, zinapoyalar va butlovchi qismlar", icon: 'box' },
+  { id: 'metizlar', group: 'qurilish', name: "Mahkamlagichlar va armatura", icon: 'screw' },
+  { id: 'elektr', group: 'qurilish', name: "Elektrika", icon: 'plug' },
+  { id: 'isitish', group: 'qurilish', name: "Isitish", icon: 'heater' },
+  { id: 'ventilyatsiya', group: 'qurilish', name: "Ventilyatsiya", icon: 'fan' },
+  { id: 'gaz', group: 'qurilish', name: "Gaz ta'minoti", icon: 'pipe' },
+  { id: 'himoya', group: 'qurilish', name: "Himoya va yong'inga qarshi vositalar", icon: 'helmet' },
+  { id: 'texnika', group: 'qurilish', name: "Kuch bilan ishlaydigan qurilma va texnika", icon: 'drill' },
+  { id: 'sanoat', group: 'qurilish', name: "Sanoat uskunalari va butlovchi qismlari", icon: 'wrench' },
+  { id: 'sauna', group: 'qurilish', name: "Saunalar va hammomlar", icon: 'heater' },
+  { id: 'uylar', group: 'qurilish', name: "Tayyor uylar, hammomlar va garajlar", icon: 'brick' },
+  { id: 'oshxona', group: 'uy', name: "Oshxona buyumlari", icon: 'pan' },
+  { id: 'tozalash', group: 'uy', name: "Xo'jalik buyumlari", icon: 'broom' },
+  { id: 'saqlash', group: 'uy', name: "Buyumlarni saqlash", icon: 'box' },
+  { id: 'yoritish', group: 'uy', name: "Yoritish", icon: 'bulb' }
+];
+
+// Eski toifa ID'lari (bazada qolgan mahsulotlar uchun)
+const CATEGORY_ALIASES = { uskunalar: 'texnika' };
+function normalizeCat(id){ return CATEGORY_ALIASES[id] || id; }
+
+const PRODUCTS = [
+  { id: 1, name: "Alyuminiy qozon (5 l)", price: 185000, cat: 'oshxona', subcat: "Ovqat pishirish uchun idishlar", icon: 'pan', desc: "Ovqat pishirish uchun qalin devorli alyuminiy qozon, tez qiziydi va uzoq xizmat qiladi." },
+  { id: 2, name: "Nonlik laganda to'plami (6 dona)", price: 96000, cat: 'oshxona', subcat: "Tamaddixona idishlari", icon: 'plate', desc: "Kundalik dasturxon uchun 6 dona bir xil dizayndagi laganda to'plami." },
+  { id: 3, name: "Saqlash idishlari to'plami (5 dona)", price: 74000, cat: 'oshxona', subcat: "Oziq-ovqat mahsulotlarini saqlash", icon: 'jar', desc: "Oziq-ovqat mahsulotlarini toza va quruq saqlash uchun qopqoqli idishlar to'plami." },
+  { id: 4, name: "Uy supurgisi (dastali)", price: 34000, cat: 'tozalash', subcat: "Tozalash ishlari uchun inventarlar", icon: 'broom', desc: "Uzun dastali, qattiq tolali supurgi — pol va hovli uchun qulay." },
+  { id: 5, name: "Chelak, qopqoqli (12 l)", price: 45000, cat: 'tozalash', subcat: "Tozalash ishlari uchun inventarlar", icon: 'bucket', desc: "Mustahkam plastik chelak, qopqog'i bilan — suv tashish va tozalash uchun." },
+  { id: 6, name: "Idish yuvish cho'tkasi to'plami", price: 18000, cat: 'tozalash', subcat: "Tozalash ishlari uchun inventarlar", icon: 'brush', desc: "Turli o'lchamdagi cho'tkalar to'plami, qattiq kir va yog'ni oson tozalaydi." },
+  { id: 7, name: "Pol yuvish moppi (aylanuvchi)", price: 129000, cat: 'tozalash', subcat: "Tozalash ishlari uchun inventarlar", icon: 'mop', desc: "Aylanuvchi boshli mop, siqish tizimi bilan — polni tez va quruq tozalaydi." },
+  { id: 8, name: "Universal tozalash spreyi (750 ml)", price: 22000, cat: 'tozalash', subcat: "Tozalash ishlari uchun inventarlar", icon: 'bottle', desc: "Oshxona va hammom yuzalari uchun universal tozalovchi sprey." },
+  { id: 9, name: "Bolg'a (500 g)", price: 45000, cat: 'asboblar', subcat: "Zarbli va qo'l asboblari", icon: 'hammer', desc: "Mustahkam po'lat bolg'a, qulay dastagi bilan — uy ta'mirida asosiy vosita." },
+  { id: 10, name: "Otvertkalar to'plami (6 dona)", price: 38000, cat: 'asboblar', subcat: "Kalitlar va otvyortkalar", icon: 'wrench', desc: "Turli o'lchamdagi ploskiy va krestoviy otvertkalar to'plami." },
+  { id: 11, name: "Gayka kaliti to'plami", price: 52000, cat: 'asboblar', subcat: "Kalitlar va otvyortkalar", icon: 'wrench', desc: "Turli o'lchamdagi gayka kalitlari, xromlangan, zanglamaydigan." },
+  { id: 12, name: "O'lchov lentasi (5 m)", price: 25000, cat: 'asboblar', subcat: "O'lchov asboblari", icon: 'tape', desc: "5 metrgacha o'lchaydigan, avtomatik o'raluvchi metall lenta." },
+  { id: 13, name: "Elektr drel", price: 420000, cat: 'asboblar', subcat: "Elektr asboblar", icon: 'drill', desc: "Kuchli elektr drel, yog'och va devor uchun turli nasadka bilan ishlaydi." },
+  { id: 15, name: "Rozetka (ikki knopkali)", price: 22000, cat: 'elektr', subcat: "Rozetkalar, vilkalar va o'chirgichlar", icon: 'plug', desc: "Ikki knopkali devor rozetkasi, uy va ofis uchun mos." },
+  { id: 16, name: "Elektr kabeli 2x1.5 (metriga)", price: 6000, cat: 'elektr', subcat: "Kabellar va simlar", icon: 'plug', desc: "Mis o'zakli 2x1.5 mm elektr kabeli, metrga sotiladi." },
+  { id: 24, name: "Avtomat vyklyuchatel (16A)", price: 32000, cat: 'elektr', subcat: "Avtomatika", icon: 'plug', desc: "Elektr tarmog'ini himoya qiluvchi 16A avtomat vyklyuchatel." },
+  { id: 25, name: "Uzaytirgich (5 kolodkali)", price: 48000, cat: 'elektr', subcat: "Rozetkalar, vilkalar va o'chirgichlar", icon: 'plug', desc: "5 ta rozetkali, 3 metr kabelli uzaytirgich, himoya qopqog'i bilan." },
+  { id: 14, name: "LED lampa (9W)", price: 15000, cat: 'yoritish', subcat: "Lampochkalar", icon: 'bulb', desc: "Kam quvvat sarflaydigan, yorug' LED lampa — uzoq xizmat qiladi." },
+  { id: 39, name: "Lyustra (3 lampali)", price: 145000, cat: 'yoritish', subcat: "O'rnatiladigan yoritgichlar", icon: 'bulb', desc: "3 lampali, zamonaviy dizayndagi shift lyustrasi." },
+  { id: 40, name: "Qo'l fonarigi (quvvatli)", price: 42000, cat: 'yoritish', subcat: "Favqulodda uchun yoritgich", icon: 'bulb', desc: "Quvvatli, uzoq masofani yoritadigan qayta zaryadlanuvchi fonarik." },
+  { id: 17, name: "Plastik suv trubasi 1/2\" (metriga)", price: 12000, cat: 'suv', subcat: "Quvurlar va suv ta'minoti", icon: 'pipe', desc: "Ichimlik suvi tizimlari uchun mustahkam plastik truba, metrga sotiladi." },
+  { id: 27, name: "Kanalizatsiya trubasi 50mm (metriga)", price: 18000, cat: 'suv', subcat: "Drenaj va kanalizatsiya", icon: 'pipe', desc: "Kanalizatsiya tizimlari uchun 50mm diametrli plastik truba." },
+  { id: 26, name: "Aralashtirgich kran (oshxona uchun)", price: 145000, cat: 'santexnika', subcat: "Aralashtirgichlar (smesitellar) va butlovchi qismlar", icon: 'pipe', desc: "Oshxona rakovinasi uchun issiq-sovuq suv aralashtirgich krani." },
+  { id: 28, name: "Sifon (rakovina uchun)", price: 35000, cat: 'suv', subcat: "Drenaj va kanalizatsiya", icon: 'pipe', desc: "Rakovina ostiga o'rnatiladigan plastik sifon, hidni to'sadi." },
+  { id: 18, name: "Santexnika lentasi (FUM)", price: 5000, cat: 'suv', subcat: "Santexnika materiallari", icon: 'pipe', desc: "Truba ulanishlarini germetiklash uchun FUM lenta." },
+  { id: 41, name: "Elektr isitgich (500W)", price: 210000, cat: 'isitish', subcat: "Isitish konvektorlari", icon: 'heater', desc: "Kichik xonalar uchun qulay, tez isitadigan 500W elektr isitgich." },
+  { id: 42, name: "Konvektor isitgich (1500W)", price: 480000, cat: 'isitish', subcat: "Isitish konvektorlari", icon: 'heater', desc: "Kuchli 1500W konvektor, katta xonalarni tez va bir tekis isitadi." },
+  { id: 43, name: "Devor ventilyatori (100mm)", price: 65000, cat: 'ventilyatsiya', subcat: "Ventilyatorlar va shamollatish deflektorlari", icon: 'fan', desc: "Hammom va oshxona uchun 100mm devor ventilyatori, sokin ishlaydi." },
+  { id: 44, name: "Shamollatish panjarasi (universal)", price: 25000, cat: 'ventilyatsiya', subcat: "Shamollatish uskunalari", icon: 'fan', desc: "Ventilyatsiya kanallari uchun universal plastik panjara." },
+  { id: 19, name: "Devor bo'yog'i, akril (3 l)", price: 95000, cat: 'boyoq', subcat: "Bo'yoqlar", icon: 'paintcan', desc: "Ichki devor uchun hidsiz, tez quriydigan akril bo'yoq." },
+  { id: 29, name: "Grunt (singdiruvchi bo'yoq, 5 l)", price: 68000, cat: 'boyoq', subcat: "Astarlar (gruntovka)", icon: 'paintcan', desc: "Devorni bo'yashdan oldin ishlov berish uchun singdiruvchi grunt." },
+  { id: 20, name: "Bo'yoq g'altagi to'plami", price: 28000, cat: 'asboblar', subcat: "Bo'yash va pardozlash uchun asboblar", icon: 'roller', desc: "Turli o'lchamdagi g'altak va cho'tkalar to'plami." },
+  { id: 21, name: "Shpaklyovka (1 kg)", price: 15000, cat: 'materiallar', subcat: "Qurilish aralashmalari", icon: 'trowel', desc: "Devordagi darz va notekisliklarni tekislash uchun shpaklyovka." },
+  { id: 22, name: "Shpatel (metall, 100 mm)", price: 18000, cat: 'asboblar', subcat: "Bo'yash va pardozlash uchun asboblar", icon: 'trowel', desc: "Shpaklyovka va gips bilan ishlash uchun metall shpatel." },
+  { id: 23, name: "Saqlash qutisi (plastik, 20 l)", price: 47000, cat: 'saqlash', subcat: "Quti, savat va konteynerlar", icon: 'box', desc: "Uy buyumlarini tartibli saqlash uchun qopqoqli plastik quti." },
+  { id: 45, name: "Plastik konteynerlar to'plami (3 dona)", price: 38000, cat: 'saqlash', subcat: "Quti, savat va konteynerlar", icon: 'box', desc: "Turli o'lchamdagi 3 dona shaffof saqlash konteyneri." },
+  { id: 30, name: "Sement (Portland, 50 kg)", price: 62000, cat: 'materiallar', subcat: "Qurilish aralashmalari", icon: 'cement', desc: "Qurilish va ta'mirlash ishlari uchun sifatli Portland sementi." },
+  { id: 33, name: "Qum (1 tonna)", price: 220000, cat: 'materiallar', subcat: "Qurilish aralashmalari", icon: 'cement', desc: "Beton va shtukaturka aralashmasi uchun tozalangan qum." },
+  { id: 31, name: "Silikat g'isht (100 dona)", price: 480000, cat: 'materiallar', subcat: "Qoplama materiallari", icon: 'brick', desc: "Devor qurish uchun mustahkam silikat g'isht, 100 dona." },
+  { id: 32, name: "Gipsokarton list (1.2x2.5 m)", price: 95000, cat: 'materiallar', subcat: "Qoplama materiallari", icon: 'board', desc: "Devor va shift uchun standart o'lchamdagi gipsokarton list." },
+  { id: 34, name: "Yog'och taxta (4m, qarag'ay)", price: 78000, cat: 'materiallar', subcat: "Qoplama materiallari", icon: 'board', desc: "Qurilish ishlari uchun qarag'ay yog'ochidan tayyorlangan taxta." },
+  { id: 35, name: "Mix (100x4mm, 1 kg)", price: 16000, cat: 'metizlar', subcat: "Mahkamlash buyumlari va metizlar", icon: 'nail', desc: "Yog'och konstruksiyalar uchun 100x4mm o'lchamdagi mix, 1 kg." },
+  { id: 36, name: "Yog'och vinti to'plami (100 dona)", price: 22000, cat: 'metizlar', subcat: "Mahkamlash buyumlari va metizlar", icon: 'screw', desc: "Turli o'lchamdagi yog'och vintlari, 100 donalik to'plam." },
+  { id: 37, name: "Bolt-gayka to'plami (assorti)", price: 34000, cat: 'metizlar', subcat: "Mahkamlash buyumlari va metizlar", icon: 'screw', desc: "Turli o'lchamdagi bolt va gaykalar assorti to'plami." },
+  { id: 38, name: "Dyubel-mix to'plami (50 dona)", price: 19000, cat: 'metizlar', subcat: "Mahkamlash buyumlari va metizlar", icon: 'screw', desc: "Devorga mahkamlash uchun dyubel-mix to'plami, 50 dona." },
+  { id: 46, name: "Ish qo'lqoplari (5 juft)", price: 28000, cat: 'himoya', subcat: "Qo'llarni himoya qilish", icon: 'glove', desc: "Qurilish ishlari uchun mustahkam, sirpanmaydigan ish qo'lqoplari." },
+  { id: 47, name: "Chang niqobi (10 dona)", price: 22000, cat: 'himoya', subcat: "Nafas olish tizimini himoya qilish", icon: 'mask', desc: "Chang va zarrachalardan himoya qiluvchi bir martalik niqoblar, 10 dona." },
+  { id: 48, name: "Himoya ko'zoynagi", price: 18000, cat: 'himoya', subcat: "Ko'zni himoya qilish", icon: 'goggles', desc: "Kesish va parmalash ishlarida ko'zni himoya qiluvchi shaffof ko'zoynak." },
+  { id: 49, name: "Qurilish kaskasi", price: 45000, cat: 'himoya', subcat: "Qurilish kaskalari", icon: 'helmet', desc: "Qurilish maydonida boshni zarbalardan himoya qiluvchi mustahkam kaska." },
+  // ---- Namuna mahsulotlar (har bir bo'limga bittadan; narxlar taxminiy) ----
+  { id: 200, name: "Pnevmatik gaykovyort (1/2\")", price: 650000, cat: 'asboblar', subcat: "Pnevmouskunalar", icon: 'drill', desc: "Siqilgan havo bilan ishlaydi, g'ildirak gaykalarini tez buraydi.", sample: true },
+  { id: 201, name: "Payvandlash invertori (200A)", price: 1350000, cat: 'asboblar', subcat: "Payvandlash uskunalari", icon: 'drill', desc: "Uy va ustaxona uchun ixcham invertor, 2–4 mm elektrodlar bilan ishlaydi.", sample: true },
+  { id: 202, name: "Elektr kavsharlagich (60W)", price: 85000, cat: 'asboblar', subcat: "Kavsharlash uskunalari", icon: 'wrench', desc: "Simlar va mayda detallarni kavsharlash uchun, almashtiriladigan uchi bilan.", sample: true },
+  { id: 203, name: "Qo'l arrasi, yog'och uchun (450 mm)", price: 65000, cat: 'asboblar', subcat: "Kesish va arralash asboblari", icon: 'hammer', desc: "Chiniqtirilgan tishli, qulay rezina dastali arra.", sample: true },
+  { id: 204, name: "Montaj to'pponchasi (silikon uchun)", price: 35000, cat: 'asboblar', subcat: "Montaj va mahkamlash asboblari", icon: 'wrench', desc: "Silikon va germetik tubalarini siqib chiqarish uchun.", sample: true },
+  { id: 205, name: "Slesarlik iskanjasi (100 mm)", price: 180000, cat: 'asboblar', subcat: "Slesarlik asboblari", icon: 'wrench', desc: "Stolga mahkamlanadigan cho'yan iskanja, buraluvchi asosli.", sample: true },
+  { id: 206, name: "Plitka kesgich (600 mm)", price: 320000, cat: 'asboblar', subcat: "Maxsus asboblar", icon: 'hammer', desc: "Kafel va keramogranitni tekis kesish uchun qo'lda ishlaydigan moslama.", sample: true },
+  { id: 207, name: "Universal asboblar to'plami (108 dona)", price: 540000, cat: 'asboblar', subcat: "Asboblar to'plami", icon: 'wrench', desc: "Kalitlar, golovkalar va otvyortkalar — plastik chemodanda.", sample: true },
+  { id: 208, name: "Drel uchun akkumulyator (18V, 2 Ah)", price: 290000, cat: 'asboblar', subcat: "Ehtiyot qismlar va aksessuarlar", icon: 'plug', desc: "Ko'pgina 18V akkumulyatorli asboblarga mos Li-ion batareya.", sample: true },
+  { id: 209, name: "Asboblar qutisi (plastik, 19\")", price: 120000, cat: 'asboblar', subcat: "Ustaxona uchun uskunalar", icon: 'box', desc: "Olinadigan tokchali, metall qulfli mustahkam quti.", sample: true },
+  { id: 210, name: "Bita to'plami (32 dona)", price: 75000, cat: 'jihozlar', subcat: "Osnastka", icon: 'screw', desc: "Shurupovert uchun turli shlitsli bitalar va magnitli ushlagich.", sample: true },
+  { id: 211, name: "Beton uchun parma to'plami (5 dona, 5–10 mm)", price: 55000, cat: 'jihozlar', subcat: "Drellar, o'ymakorlar va shurup buragichlar uchun", icon: 'drill', desc: "Pobedit uchli parmalar, zarbli drel uchun.", sample: true },
+  { id: 212, name: "Metall kesish diski (125 mm)", price: 12000, cat: 'jihozlar', subcat: "Doiralar va disklar", icon: 'tape', desc: "Bolgarka uchun abraziv kesuvchi disk, qalinligi 1 mm.", sample: true },
+  { id: 213, name: "Silliqlash qog'ozi to'plami (10 dona, P80–P240)", price: 28000, cat: 'jihozlar', subcat: "Silliqlash mashinalari uchun", icon: 'tape', desc: "Lentali va tebranma silliqlash mashinalari uchun.", sample: true },
+  { id: 214, name: "Montaj ko'pigi (750 ml)", price: 48000, cat: 'jihozlar', subcat: "Ta'mirlash uchun", icon: 'bottle', desc: "Eshik va derazalarni o'rnatishda bo'shliqlarni to'ldirish uchun.", sample: true },
+  { id: 215, name: "Oshxona moykasi, zanglamaydigan po'lat (50×60)", price: 680000, cat: 'santexnika', subcat: "Oshxona lavabolari", icon: 'pipe', desc: "Bitta chuqur kosali, sifon bilan to'liq komplekt.", sample: true },
+  { id: 216, name: "Fayans rakovina (55 sm)", price: 420000, cat: 'santexnika', subcat: "Rakovinalar, yuvinish havzalari va pedestallar", icon: 'pipe', desc: "Devorga o'rnatiladigan oq fayans rakovina, mahkamlagichlari bilan.", sample: true },
+  { id: 217, name: "Dush kabinasi (90×90, burchakli)", price: 3900000, cat: 'santexnika', subcat: "Dush va dush kabinalari", icon: 'pipe', desc: "Shisha eshikli, poddoni bilan yig'iladigan kabina.", sample: true },
+  { id: 218, name: "Dush to'plami (lyeyka, shlang, ushlagich)", price: 165000, cat: 'santexnika', subcat: "Dush uchun qurilmalar", icon: 'pipe', desc: "Uch rejimli lyeyka va 1,5 m metall shlang.", sample: true },
+  { id: 219, name: "Unitaz-kompakt (bachok bilan)", price: 1450000, cat: 'santexnika', subcat: "Hojatxonalar va o'rnatish", icon: 'pipe', desc: "Gorizontal chiqishli, ikki rejimli yuvish tugmasi.", sample: true },
+  { id: 220, name: "Akril vanna (170×70)", price: 2600000, cat: 'santexnika', subcat: "Vannalar va butlovchi qismlar", icon: 'pipe', desc: "Oyoqlari va sifoni bilan, oq akril.", sample: true },
+  { id: 221, name: "Bachok armaturasi (universal)", price: 95000, cat: 'santexnika', subcat: "Santexnika armaturasi va aksessuarlari", icon: 'pipe', desc: "Kiritish va to'kish klapanlari to'plami.", sample: true },
+  { id: 222, name: "Hammom aksessuarlari to'plami (4 dona)", price: 210000, cat: 'santexnika', subcat: "Santexnika to'plamlari", icon: 'pipe', desc: "Sovun idishi, stakan, sochiq ilgich va qog'oz ushlagich.", sample: true },
+  { id: 223, name: "Magistral suv filtri (1/2\")", price: 185000, cat: 'suv', subcat: "Suvni tozalash va filtrlash", icon: 'pipe', desc: "Kirish quvuriga o'rnatiladi, almashtiriladigan kartrij bilan.", sample: true },
+  { id: 224, name: "Sharli kran (1/2\", latun)", price: 45000, cat: 'suv', subcat: "Yopish va boshqarish klapanlari", icon: 'pipe', desc: "To'liq ochiladigan, kapalak dastali latun kran.", sample: true },
+  { id: 225, name: "Bosim kamaytirgich (1/2\")", price: 240000, cat: 'suv', subcat: "Xavfsizlik armaturasi", icon: 'pipe', desc: "Suv tarmog'idagi bosimni sozlash va barqarorlashtirish uchun.", sample: true },
+  { id: 226, name: "Suv hisoblagichi (sovuq suv, 1/2\")", price: 150000, cat: 'suv', subcat: "Suv hisoblagichlari va o'rnatish to'plamlari", icon: 'pipe', desc: "Ulash fitinglari bilan, plombalashga tayyor.", sample: true },
+  { id: 227, name: "Gidroakkumulyator (24 l)", price: 650000, cat: 'suv', subcat: "Gidroakkumulyatorlar", icon: 'pipe', desc: "Nasos stansiyasi uchun membranali bak.", sample: true },
+  { id: 228, name: "Revizion lyuk (30×30, plastik)", price: 45000, cat: 'suv', subcat: "Revizion lyuklar", icon: 'box', desc: "Quvurlar va hisoblagichlarga kirish uchun devor lyugi.", sample: true },
+  { id: 229, name: "Polipropilen quvur payvandlagichi (800W)", price: 420000, cat: 'suv', subcat: "Quvur asboblari", icon: 'drill', desc: "20–63 mm nasadkalar to'plami bilan.", sample: true },
+  { id: 230, name: "Santexnika silikon germetigi (280 ml)", price: 38000, cat: 'boyoq', subcat: "Yelim va germetiklar", icon: 'bottle', desc: "Oq, mog'orga chidamli — vanna va oshxona uchun.", sample: true },
+  { id: 231, name: "Rang berilgan devor bo'yog'i (2,5 l)", price: 125000, cat: 'boyoq', subcat: "Rang berilgan bo'yoq", icon: 'paintcan', desc: "Tanlangan rangda tayyorlangan ichki devor bo'yog'i.", sample: true },
+  { id: 232, name: "PF-115 emal, oq (0,9 kg)", price: 42000, cat: 'boyoq', subcat: "Emallar", icon: 'paintcan', desc: "Metall va yog'och yuzalar uchun yaltiroq emal.", sample: true },
+  { id: 233, name: "Parket laki (1 l)", price: 85000, cat: 'boyoq', subcat: "Qurilish laki", icon: 'paintcan', desc: "Yarim mat, ishqalanishga chidamli lak.", sample: true },
+  { id: 234, name: "Aerozol bo'yoq, qora (400 ml)", price: 32000, cat: 'boyoq', subcat: "Aerozol bo'yoqlar", icon: 'bottle', desc: "Tez quriydi, metall, yog'och va plastik uchun.", sample: true },
+  { id: 235, name: "Yog'och uchun moy (0,75 l)", price: 110000, cat: 'boyoq', subcat: "Yog'och uchun qoplamalar", icon: 'paintcan', desc: "Tabiiy ko'rinishni saqlab, namlikdan himoya qiladi.", sample: true },
+  { id: 236, name: "Yog'och antiseptigi (1 l)", price: 55000, cat: 'boyoq', subcat: "Shimdiruvchi tarkiblar (propitka)", icon: 'paintcan', desc: "Chirish, mog'or va hasharotlardan himoya.", sample: true },
+  { id: 237, name: "Erituvchi 646 (0,5 l)", price: 18000, cat: 'boyoq', subcat: "Erituvchilar va tozalagichlar", icon: 'bottle', desc: "Bo'yoq va emallarni suyultirish, asboblarni yuvish uchun.", sample: true },
+  { id: 238, name: "Koler pasta (100 ml)", price: 15000, cat: 'boyoq', subcat: "Kolerlar (rang beruvchilar)", icon: 'paintcan', desc: "Oq bo'yoqqa kerakli rang berish uchun.", sample: true },
+  { id: 239, name: "Bo'yoq uchun antimog'or qo'shimcha (0,5 l)", price: 35000, cat: 'boyoq', subcat: "Lak-bo'yoq uchun qo'shimchalar", icon: 'bottle', desc: "Nam xonalarda mog'or paydo bo'lishining oldini oladi.", sample: true },
+  { id: 240, name: "Bo'yoqchi lentasi (48 mm × 50 m)", price: 18000, cat: 'boyoq', subcat: "Bo'yoqchi lentalari", icon: 'tape', desc: "Bo'yashda yuzalarni to'sish uchun, iz qoldirmaydi.", sample: true },
+  { id: 241, name: "Mebel uchun restavratsiya markeri", price: 25000, cat: 'boyoq', subcat: "Restavratsiya uchun materiallar", icon: 'brush', desc: "Mebeldagi tirnalgan joylarni yashirish uchun.", sample: true },
+  { id: 242, name: "Ranglar veeri (katalog)", price: 60000, cat: 'boyoq', subcat: "Rang kataloglari, testerlar va to'plamlar", icon: 'paintcan', desc: "Bo'yoq rangini tanlash uchun namunalar katalogi.", sample: true },
+  { id: 243, name: "Flizelin gulqog'oz (1,06×10 m)", price: 185000, cat: 'pardoz', subcat: "Gulqog'ozlar va yordamchi materiallar", icon: 'board', desc: "Bo'yash mumkin bo'lgan, zich flizelin asosli gulqog'oz.", sample: true },
+  { id: 244, name: "Laminat, 33-sinf (1 m²)", price: 95000, cat: 'pardoz', subcat: "Pol uchun qoplamalar", icon: 'board', desc: "Namlikka chidamli, qulfli ulanadigan laminat.", sample: true },
+  { id: 245, name: "PVX devor paneli (25 sm × 3 m)", price: 38000, cat: 'pardoz', subcat: "Devor panellari", icon: 'board', desc: "Hammom va koridor uchun yuviladigan panel.", sample: true },
+  { id: 246, name: "O'zi yopishadigan plyonka, yog'och rangi (0,45×8 m)", price: 55000, cat: 'pardoz', subcat: "O'zi yopishadigan plyonka", icon: 'board', desc: "Mebel va eshiklarni yangilash uchun.", sample: true },
+  { id: 247, name: "Keramogranit (60×60, 1 m²)", price: 145000, cat: 'pardoz', subcat: "Plitkalar va keramogranit", icon: 'board', desc: "Pol uchun mat keramogranit plitka.", sample: true },
+  { id: 248, name: "Dekorativ gips toshi (1 m²)", price: 120000, cat: 'pardoz', subcat: "Pardozbop g'isht va tosh", icon: 'brick', desc: "Devorni tabiiy tosh ko'rinishida pardozlash uchun.", sample: true },
+  { id: 249, name: "Shift plintusi, poliuretan (2 m)", price: 35000, cat: 'pardoz', subcat: "Dekor va lepnina", icon: 'board', desc: "Bo'yash mumkin bo'lgan naqshli plintus.", sample: true },
+  { id: 250, name: "Armstrong shift plitasi (60×60)", price: 22000, cat: 'pardoz', subcat: "Osma shiftlar va butlovchi qismlar", icon: 'board', desc: "Osma shift tizimi uchun mineral plita.", sample: true },
+  { id: 251, name: "Mebel mumi (rang tanlash bilan)", price: 20000, cat: 'pardoz', subcat: "Mebel uchun to'ldiruvchi materiallar", icon: 'brush', desc: "Laminat va mebeldagi tirnalishlarni to'ldirish uchun.", sample: true },
+  { id: 252, name: "Serpyanka lentasi (50 mm × 45 m)", price: 20000, cat: 'pardoz', subcat: "Mustahkamlovchi lentalar", icon: 'tape', desc: "Gipsokarton choklarini mustahkamlash uchun to'r lenta.", sample: true },
+  { id: 253, name: "Mineral paxta (50 mm, 6 m²)", price: 180000, cat: 'materiallar', subcat: "Izolyatsiya qoplamalari va materiallari", icon: 'board', desc: "Devor va tomni issiqlik va tovushdan izolyatsiya qilish uchun.", sample: true },
+  { id: 254, name: "Profnastil S-10 (1 list, 2 m)", price: 165000, cat: 'materiallar', subcat: "Tom yopish va butlovchi qismlar", icon: 'board', desc: "Rux bilan qoplangan, tom va devor uchun.", sample: true },
+  { id: 255, name: "Tom novi, plastik (3 m)", price: 95000, cat: 'materiallar', subcat: "Drenaj tizimlari", icon: 'pipe', desc: "Yomg'ir suvini tomdan olib ketish uchun.", sample: true },
+  { id: 256, name: "Armatura A500, 12 mm (1 metr)", price: 14000, cat: 'materiallar', subcat: "Metall prokat va metall konstruksiyalar", icon: 'cement', desc: "Beton konstruksiyalarni mustahkamlash uchun.", sample: true },
+  { id: 257, name: "Ichki eshik, MDF (80×200)", price: 1250000, cat: 'eshik', subcat: "Eshiklar", icon: 'box', desc: "Qutisi va nalichniklari bilan, ko'tarib o'rnatishga tayyor.", sample: true },
+  { id: 258, name: "Eshik tutqichi (rozetkali, to'plam)", price: 120000, cat: 'eshik', subcat: "Tutqichlar, qulflar va furnitura", icon: 'wrench', desc: "Ichki eshiklar uchun xromlangan tutqich.", sample: true },
+  { id: 259, name: "Simsiz eshik qo'ng'irog'i", price: 95000, cat: 'eshik', subcat: "Eshik qo'ng'iroqlari va butlovchi qismlar", icon: 'plug', desc: "Batareyali tugma, 36 xil ohang.", sample: true },
+  { id: 260, name: "Plastik deraza (1200×1400, ikki tabaqali)", price: 2400000, cat: 'eshik', subcat: "Derazalar", icon: 'box', desc: "Ikki kamerali paket, ochiladigan tabaqa bilan.", sample: true },
+  { id: 261, name: "Deraza tutqichi (plastik derazalar uchun)", price: 35000, cat: 'eshik', subcat: "Deraza va eshiklar uchun aksessuarlar", icon: 'wrench', desc: "Oq rangli, universal o'lchamli.", sample: true },
+  { id: 262, name: "Rulonli parda (80×170)", price: 150000, cat: 'eshik', subcat: "Rulonli panjurlar (rolstavnilar)", icon: 'box', desc: "Derazaga o'rnatiladigan matoli rulonli parda.", sample: true },
+  { id: 263, name: "Polikarbonat soyabon (1,2×1 m)", price: 650000, cat: 'eshik', subcat: "Ayvon va soyabonlar", icon: 'board', desc: "Eshik ustiga o'rnatiladigan tayyor soyabon.", sample: true },
+  { id: 264, name: "Zina pog'onasi, qarag'ay (90 sm)", price: 120000, cat: 'eshik', subcat: "Qavatlararo zinapoyalar va butlovchi qismlar", icon: 'board', desc: "Sayqallangan yog'och pog'ona.", sample: true },
+  { id: 265, name: "Mebel petlyasi, yumshoq yopiladigan (2 dona)", price: 30000, cat: 'metizlar', subcat: "Mebel uchun aksessuarlar va butlovchi qismlar", icon: 'screw', desc: "Shkaf eshiklari uchun shovqinsiz petlya.", sample: true },
+  { id: 266, name: "Po'lat tros (5 mm, 10 m)", price: 60000, cat: 'metizlar', subcat: "Takelaj", icon: 'screw', desc: "Ruxlangan tros, qisqichlari bilan.", sample: true },
+  { id: 267, name: "Temir naqshli panjara elementi", price: 45000, cat: 'metizlar', subcat: "Temir naqshli (kovka) elementlar", icon: 'screw', desc: "Darvoza va panjaralarni bezash uchun.", sample: true },
+  { id: 268, name: "Hisoblagich uchun plomba to'plami (50 dona)", price: 35000, cat: 'metizlar', subcat: "Plombalash va muhrlash", icon: 'screw', desc: "Raqamlangan plastik plombalar.", sample: true },
+  { id: 269, name: "Neodim magnit to'plami (10 dona, 10×3 mm)", price: 25000, cat: 'metizlar', subcat: "Neodim magnitlari", icon: 'screw', desc: "Kuchli kichik magnitlar.", sample: true },
+  { id: 270, name: "Joker profili (2 m)", price: 85000, cat: 'metizlar', subcat: "Joker tizimi", icon: 'board', desc: "Tokcha va stendlar yig'ish uchun modulli profil.", sample: true },
+  { id: 271, name: "Konteyner qulfi (osma, po'lat)", price: 75000, cat: 'metizlar', subcat: "Konteyner jihozlari", icon: 'screw', desc: "Konteyner va ombor eshiklari uchun mustahkam qulf.", sample: true },
+  { id: 272, name: "Pochta qutisi (metall, qulfli)", price: 110000, cat: 'metizlar', subcat: "Pochta qutilari", icon: 'box', desc: "Ko'chaga o'rnatiladigan bo'yalgan metall quti.", sample: true },
+  { id: 273, name: "Kabel kanali (25×16 mm, 2 m)", price: 12000, cat: 'elektr', subcat: "Kabel tizimlari", icon: 'plug', desc: "Simlarni devor bo'ylab yopiq o'tkazish uchun.", sample: true },
+  { id: 274, name: "Avtomatlar qutisi (12 modul)", price: 95000, cat: 'elektr', subcat: "Taqsimlash shchitlari va qutilari", icon: 'plug', desc: "Ochiq o'rnatiladigan plastik shchit.", sample: true },
+  { id: 275, name: "Kuchlanish stabilizatori (2 kVt)", price: 850000, cat: 'elektr', subcat: "Kuchlanish stabilizatorlari", icon: 'plug', desc: "Maishiy texnikani kuchlanish sakrashlaridan himoya qiladi.", sample: true },
+  { id: 276, name: "Modulli kontaktor (25A)", price: 165000, cat: 'elektr', subcat: "Kommutatsiya uskunalari", icon: 'plug', desc: "Elektr zanjirlarini masofadan ulash uchun.", sample: true },
+  { id: 277, name: "Pasaytiruvchi transformator (220/12V, 100W)", price: 180000, cat: 'elektr', subcat: "Transformatorlar", icon: 'plug', desc: "Past kuchlanishli yoritish uchun.", sample: true },
+  { id: 278, name: "Termousadka trubkalar to'plami (100 dona)", price: 35000, cat: 'elektr', subcat: "Izolyatsiya materiallari", icon: 'tape', desc: "Simlar ulanishini izolyatsiya qilish uchun.", sample: true },
+  { id: 279, name: "Quyosh paneli (100W)", price: 950000, cat: 'elektr', subcat: "Quyosh panellari", icon: 'plug', desc: "Monokristall panel, hovli va dala hovli uchun.", sample: true },
+  { id: 280, name: "Alyuminiy radiator (10 seksiya)", price: 1300000, cat: 'isitish', subcat: "Radiatorlar", icon: 'heater', desc: "Markazlashgan va avtonom isitish uchun.", sample: true },
+  { id: 281, name: "Elektr sochiq quritgich (50×80)", price: 650000, cat: 'isitish', subcat: "Sochiq quritgichlar", icon: 'heater', desc: "Zanglamaydigan po'lat, termostatli.", sample: true },
+  { id: 282, name: "Elektr issiq pol to'plami (2 m²)", price: 720000, cat: 'isitish', subcat: "Issiq pollar", icon: 'heater', desc: "Plitka ostiga yotqiziladigan isitish to'shamasi.", sample: true },
+  { id: 283, name: "Elektr kamin (olov effekti bilan)", price: 1800000, cat: 'isitish', subcat: "Kaminlar va portallar", icon: 'heater', desc: "Ikki rejimli isitish, pultli.", sample: true },
+  { id: 284, name: "Elektr issiqlik pushkasi (3 kVt)", price: 780000, cat: 'isitish', subcat: "Issiqlik pushkalari va aksessuarlari", icon: 'heater', desc: "Garaj va ustaxonalarni tez isitish uchun.", sample: true },
+  { id: 285, name: "Quvur isitish kabeli (5 m)", price: 260000, cat: 'isitish', subcat: "Isitish kabellari", icon: 'plug', desc: "Quvurlarni muzlashdan himoya qiladi.", sample: true },
+  { id: 286, name: "Pech eshikchasi (cho'yan)", price: 180000, cat: 'isitish', subcat: "Pechlar va butlovchi qismlar", icon: 'heater', desc: "Pech va o'choqlar uchun olovga chidamli eshikcha.", sample: true },
+  { id: 287, name: "Qozon uchun sirkulyatsiya nasosi (25/60)", price: 750000, cat: 'isitish', subcat: "Qozon qismlari", icon: 'pipe', desc: "Isitish tizimida issiq suvni aylantirib turadi.", sample: true },
+  { id: 288, name: "Xona termostati (mexanik)", price: 220000, cat: 'isitish', subcat: "Sensorlar va regulyatorlar", icon: 'plug', desc: "Qozonni xona haroratiga qarab boshqaradi.", sample: true },
+  { id: 289, name: "Antifriz issiqlik tashuvchi (10 kg)", price: 210000, cat: 'isitish', subcat: "Issiqlik tashuvchilar, yuvish va germetiklash", icon: 'bottle', desc: "−30 °C gacha muzlamaydigan isitish suyuqligi.", sample: true },
+  { id: 290, name: "Mayevskiy krani (1/2\")", price: 15000, cat: 'isitish', subcat: "Isitish tizimlari elementlari", icon: 'pipe', desc: "Radiatordan havoni chiqarish uchun.", sample: true },
+  { id: 291, name: "Radiator uchun ekran (60×90)", price: 260000, cat: 'isitish', subcat: "Aksessuarlar", icon: 'heater', desc: "Radiatorni yopib turuvchi dekorativ panjara.", sample: true },
+  { id: 292, name: "Mo'ri quvuri, zanglamaydigan po'lat (115 mm, 1 m)", price: 240000, cat: 'ventilyatsiya', subcat: "Mo'rilar (baca) va butlovchi qismlar", icon: 'fan', desc: "Pech va qozon mo'risi uchun.", sample: true },
+  { id: 293, name: "Teskari klapan (100 mm)", price: 35000, cat: 'ventilyatsiya', subcat: "Komponentlar va ehtiyot qismlar", icon: 'fan', desc: "Ventilyatsiyadan havoning qaytishini to'sadi.", sample: true },
+  { id: 294, name: "Gaz shlangi, silfonli (1/2\", 1 m)", price: 65000, cat: 'gaz', subcat: "", icon: 'pipe', desc: "Gaz plitasi va qozonni ulash uchun.", sample: true },
+  { id: 295, name: "Himoya naushniklari", price: 85000, cat: 'himoya', subcat: "Eshitish a'zolarini himoya qilish", icon: 'helmet', desc: "Shovqinli ishlar uchun quloqni himoya qiladi.", sample: true },
+  { id: 296, name: "Ish botinkasi (metall burunli)", price: 380000, cat: 'himoya', subcat: "Oyoqlarni himoya qilish", icon: 'helmet', desc: "Zarbga chidamli, sirpanmaydigan taglikli.", sample: true },
+  { id: 297, name: "Kimyoviy himoya qo'lqoplari (nitril)", price: 30000, cat: 'himoya', subcat: "Kimyoviy himoya", icon: 'glove', desc: "Kislota, ishqor va moylarga chidamli.", sample: true },
+  { id: 298, name: "Sug'urta kamari (to'liq)", price: 450000, cat: 'himoya', subcat: "Balandlikda ishlash uchun sug'urta", icon: 'helmet', desc: "Balandlikda ishlash uchun karabinli kamar.", sample: true },
+  { id: 299, name: "O't o'chirgich OP-4 (kukunli)", price: 220000, cat: 'himoya', subcat: "Yong'in uskunalari", icon: 'bottle', desc: "Uy, ofis va avtomobil uchun.", sample: true },
+  { id: 300, name: "Ogohlantiruvchi lenta (qizil-oq, 200 m)", price: 45000, cat: 'himoya', subcat: "Ogohlantiruvchi to'siqlar", icon: 'tape', desc: "Xavfli hududlarni belgilash uchun.", sample: true },
+  { id: 301, name: "Benzin generatori (2,5 kVt)", price: 3900000, cat: 'texnika', subcat: "Elektr generatorlari", icon: 'drill', desc: "Tok o'chganda uy va ishxonani ta'minlaydi.", sample: true },
+  { id: 302, name: "Stolga o'rnatiladigan parmalash stanogi", price: 2300000, cat: 'texnika', subcat: "Stanoklar", icon: 'drill', desc: "Aniq va tik teshik ochish uchun.", sample: true },
+  { id: 303, name: "Chastota o'zgartirgich (1,5 kVt)", price: 1650000, cat: 'texnika', subcat: "Chastota o'zgartirgichlar", icon: 'plug', desc: "Elektr dvigatel aylanish tezligini boshqarish uchun.", sample: true },
+  { id: 304, name: "Qadamli dvigatel NEMA 17", price: 160000, cat: 'texnika', subcat: "CNC (ChPU) komponentlari", icon: 'drill', desc: "CNC stanoklar va 3D printerlar uchun.", sample: true },
+  { id: 305, name: "Yuqori bosimli yuvish apparati (1800W)", price: 1700000, cat: 'texnika', subcat: "Tozalash uskunalari", icon: 'drill', desc: "Avtomobil, hovli va fasadlarni yuvish uchun.", sample: true },
+  { id: 306, name: "Beton aralashtirgich (160 l)", price: 3200000, cat: 'texnika', subcat: "Beton va qorishma aralashtirgichlar", icon: 'cement', desc: "Qorishma va beton tayyorlash uchun.", sample: true },
+  { id: 307, name: "Beton vibratori (chuqurlik)", price: 1400000, cat: 'texnika', subcat: "Vibratsiyali uskunalar", icon: 'drill', desc: "Betondagi havo pufakchalarini chiqaradi.", sample: true },
+  { id: 308, name: "Qurilish tachkasi (100 l)", price: 480000, cat: 'texnika', subcat: "Kichik qurilish texnikasi", icon: 'cement', desc: "Bitta g'ildirakli, ruxlangan tog'ora.", sample: true },
+  { id: 309, name: "Elektr kraskopult (650W)", price: 750000, cat: 'texnika', subcat: "Bo'yash va pardozlash uskunalari", icon: 'roller', desc: "Bo'yoqni tekis purkash uchun.", sample: true },
+  { id: 310, name: "Asinxron elektr dvigatel (1,5 kVt, 1500 ayl/min)", price: 2100000, cat: 'texnika', subcat: "Sanoat elektr motorlari", icon: 'drill', desc: "Sanoat uskunalari uchun uch fazali dvigatel.", sample: true },
+  { id: 311, name: "Sanoat sharli krani (DN50, flanesli)", price: 850000, cat: 'sanoat', subcat: "", icon: 'pipe', desc: "Sanoat quvurlari uchun po'lat kran.", sample: true },
+  { id: 312, name: "Elektr kamenka (6 kVt)", price: 3600000, cat: 'sauna', subcat: "Elektr kamenkalar", icon: 'heater', desc: "Uy saunasi uchun, pult bilan.", sample: true },
+  { id: 313, name: "Sauna uchun yog'och chelak va cho'mich", price: 150000, cat: 'sauna', subcat: "Aksessuarlar", icon: 'bucket', desc: "Bug' berish uchun to'plam.", sample: true },
+  { id: 314, name: "Sauna toshi, gabbro-diabaz (20 kg)", price: 160000, cat: 'sauna', subcat: "Toshlar", icon: 'brick', desc: "Issiqlikni uzoq saqlaydi.", sample: true },
+  { id: 315, name: "Modulli bog' uychasi (3×4 m)", price: 45000000, cat: 'uylar', subcat: "Uylar", icon: 'box', desc: "Tez yig'iladigan yog'och uycha, buyurtma asosida.", sample: true },
+  { id: 316, name: "Metall garaj (3×6 m)", price: 25000000, cat: 'uylar', subcat: "Garajlar", icon: 'box', desc: "Yig'iladigan metall garaj, eshigi bilan.", sample: true },
+  { id: 317, name: "Bochka-sauna (2,5 m)", price: 38000000, cat: 'uylar', subcat: "Saunalar va hammomlar", icon: 'heater', desc: "Tayyor yog'och sauna, pechsiz.", sample: true },
+  { id: 318, name: "Oshxona pichoqlari to'plami (5 dona)", price: 220000, cat: 'oshxona', subcat: "Oshxona anjomlari", icon: 'pan', desc: "Zanglamaydigan po'lat, stendi bilan.", sample: true },
+  { id: 319, name: "Oshxona uchun quritgich (ikki qavatli)", price: 150000, cat: 'oshxona', subcat: "Oshxonada tartib", icon: 'tray', desc: "Idish quritish uchun tokcha, poddoni bilan.", sample: true },
+  { id: 320, name: "Choy piyolasi to'plami (6 dona)", price: 65000, cat: 'oshxona', subcat: "Krujka, stakan va bokallar", icon: 'plate', desc: "Chinni piyolalar, an'anaviy naqshli.", sample: true },
+  { id: 321, name: "Termos (1 l)", price: 140000, cat: 'oshxona', subcat: "Termos va termo krujkalar", icon: 'bottle', desc: "Issiqni 24 soatgacha saqlaydi.", sample: true },
+  { id: 322, name: "Qo'lda go'sht maydalagich", price: 180000, cat: 'oshxona', subcat: "Maydalagich va sharbat chiqargichlar", icon: 'pan', desc: "Cho'yan, bir nechta panjara bilan.", sample: true },
+  { id: 323, name: "Chinni choynak (1 l)", price: 75000, cat: 'oshxona', subcat: "Choynak va qahva idishlari", icon: 'pan', desc: "Kundalik choy damlash uchun.", sample: true },
+  { id: 324, name: "Kapgir va cho'mich to'plami", price: 55000, cat: 'oshxona', subcat: "Pazandachilik aksessuarlari", icon: 'pan', desc: "Zanglamaydigan po'latdan, osish uchun teshikli.", sample: true },
+  { id: 325, name: "Kesish taxtasi (yog'och)", price: 45000, cat: 'oshxona', subcat: "Oshxona aksessuarlari", icon: 'board', desc: "Bukdan tayyorlangan katta taxta.", sample: true },
+  { id: 326, name: "Oziq-ovqat plyonkasi (30 m)", price: 18000, cat: 'oshxona', subcat: "Bir martali idish va qadoqlash", icon: 'box', desc: "Mahsulotlarni yangi saqlash uchun.", sample: true },
+  { id: 327, name: "Pishiriq qolipi (ajraladigan, 24 sm)", price: 85000, cat: 'oshxona', subcat: "Ovqat pishirish uchun shakllar", icon: 'pan', desc: "Tort va pirog uchun, yopishmaydigan qoplamali.", sample: true },
+  { id: 328, name: "Filtrli ko'za (3,5 l)", price: 190000, cat: 'oshxona', subcat: "Suv uchun filtrlar", icon: 'bottle', desc: "Ichimlik suvini tozalaydi, kartrij bilan.", sample: true },
+  { id: 329, name: "Shisha grafin (1,5 l)", price: 60000, cat: 'oshxona', subcat: "Ichimlik uchun aksessuarlar", icon: 'bottle', desc: "Suv va kompot uchun qopqoqli grafin.", sample: true },
+  { id: 330, name: "Shtopor (ofitsiant pichog'i)", price: 35000, cat: 'oshxona', subcat: "Vino aksessuarlari", icon: 'wrench', desc: "Butilka ochgich bilan.", sample: true },
+  { id: 331, name: "Konserva qopqoqlari (10 dona)", price: 15000, cat: 'oshxona', subcat: "Konservalash uchun tovarlar", icon: 'jar', desc: "Burama qopqoqlar, standart bankalar uchun.", sample: true },
+  { id: 332, name: "Vanna uchun rezina gilamcha", price: 60000, cat: 'tozalash', subcat: "Vanna aksessuarlari", icon: 'bucket', desc: "So'rg'ichli, sirpanishdan himoya qiladi.", sample: true },
+  { id: 333, name: "Dazmol taxtasi", price: 280000, cat: 'tozalash', subcat: "Kiyim va poyabzal parvarishi", icon: 'board', desc: "Balandligi sozlanadigan, metall oyoqli.", sample: true },
+  { id: 334, name: "Kir yuvish tog'orasi (plastik, 30 l)", price: 55000, cat: 'tozalash', subcat: "Hammom va sauna tovarlari", icon: 'bucket', desc: "Mustahkam plastik, dastali tog'ora.", sample: true },
+  { id: 335, name: "Pedalli axlat chelagi (12 l)", price: 95000, cat: 'tozalash', subcat: "Axlat qutilari va baklar", icon: 'bucket', desc: "Ichki olinadigan chelakli.", sample: true },
+  { id: 336, name: "Axlat paketlari (60 l, 20 dona)", price: 15000, cat: 'tozalash', subcat: "Qadoqlash va tashish", icon: 'box', desc: "Mustahkam, bog'ichli paketlar.", sample: true },
+  { id: 337, name: "Elektron oshxona tarozisi (5 kg)", price: 85000, cat: 'tozalash', subcat: "Tarozilar", icon: 'tray', desc: "1 g aniqlik bilan.", sample: true },
+  { id: 338, name: "Xo'jalik sumkasi (katta, mustahkam)", price: 25000, cat: 'tozalash', subcat: "Xo'jalik sumkalari", icon: 'basket', desc: "Bozorga borish uchun ko'p martalik sumka.", sample: true },
+  { id: 339, name: "G'ildirakli sumka-aravacha", price: 220000, cat: 'tozalash', subcat: "Sumka-aravachalar", icon: 'basket', desc: "Yig'iladigan, 30 kg gacha yuk ko'taradi.", sample: true },
+  { id: 340, name: "Tortma uchun organayzer (6 bo'limli)", price: 45000, cat: 'saqlash', subcat: "Organayzer va ajratuvchilar", icon: 'box', desc: "Mayda buyumlarni tartibli saqlash uchun.", sample: true },
+  { id: 341, name: "Vakuum paketlar to'plami (5 dona)", price: 65000, cat: 'saqlash', subcat: "Vakuumli paket va qadoqlagichlar", icon: 'box', desc: "Kiyim va ko'rpalarni ixcham saqlash uchun.", sample: true },
+  { id: 342, name: "Kiyim g'ilofi (60×137 sm)", price: 25000, cat: 'saqlash', subcat: "Kiyim uchun qoplamalar", icon: 'box', desc: "Changdan himoya qiluvchi shaffof g'ilof.", sample: true },
+  { id: 343, name: "Kir savati (qopqoqli, 60 l)", price: 90000, cat: 'saqlash', subcat: "Kir uchun baklar", icon: 'basket', desc: "To'qilgan plastik savat.", sample: true },
+  { id: 344, name: "Poyabzal tokchasi (4 qavatli)", price: 150000, cat: 'saqlash', subcat: "Poyabzal uchun qoplamalar", icon: 'box', desc: "Yig'iladigan metall tokcha.", sample: true },
+  { id: 345, name: "Soyabon uchun stend", price: 85000, cat: 'saqlash', subcat: "Soyabon stendlari", icon: 'box', desc: "Dahliz uchun metall stend.", sample: true },
+  { id: 346, name: "Harakat sensori (lampaga)", price: 75000, cat: 'yoritish', subcat: "Yoritish uchun aksessuarlar", icon: 'bulb', desc: "Odam o'tganda chiroqni avtomatik yoqadi.", sample: true },
+  { id: 347, name: "LED tasma (5 m, adapterli)", price: 120000, cat: 'yoritish', subcat: "Svetodiod tasmasi", icon: 'bulb', desc: "Shift va mebel ostini yoritish uchun.", sample: true },
+  { id: 348, name: "LED projektor (50W)", price: 150000, cat: 'yoritish', subcat: "Projektorlar", icon: 'bulb', desc: "Hovli va fasadni yoritish uchun, suvga chidamli.", sample: true },
+  { id: 349, name: "E27 patron (keramik)", price: 12000, cat: 'yoritish', subcat: "Patronlar va perexodniklar", icon: 'bulb', desc: "Issiqqa chidamli lampa patroni.", sample: true },
+  { id: 350, name: "Abajur (mato, 30 sm)", price: 65000, cat: 'yoritish', subcat: "Chiroq anjomlari", icon: 'bulb', desc: "Stol va pol chiroqlari uchun.", sample: true },
+  { id: 351, name: "Stol chirog'i (LED)", price: 160000, cat: 'yoritish', subcat: "Pol va stol uchun yoritgichlar", icon: 'bulb', desc: "Yorug'ligi sozlanadigan, egiluvchan oyoqli.", sample: true },
+  { id: 352, name: "LED panel (36W, 60×60)", price: 180000, cat: 'yoritish', subcat: "LED panellari", icon: 'bulb', desc: "Osma shift uchun ofis yoritgichi.", sample: true },
+  { id: 353, name: "Devor chirog'i (bra)", price: 190000, cat: 'yoritish', subcat: "Devor uchun yoritgichlar", icon: 'bulb', desc: "Yotoqxona va koridor uchun.", sample: true },
+  { id: 354, name: "Sauna uchun yoritgich (issiqqa chidamli)", price: 140000, cat: 'yoritish', subcat: "Sauna uchun yoritgichlar", icon: 'bulb', desc: "120 °C gacha haroratga chidaydi.", sample: true }
+];
+
+// Bo'sh ro'yxat — toifaning ichki bo'limi yo'q
+const SUBCATS = {
+  asboblar: ["Elektr asboblar", "Pnevmouskunalar", "Payvandlash uskunalari", "Kavsharlash uskunalari", "O'lchov asboblari", "Kesish va arralash asboblari", "Bo'yash va pardozlash uchun asboblar", "Montaj va mahkamlash asboblari", "Kalitlar va otvyortkalar", "Zarbli va qo'l asboblari", "Slesarlik asboblari", "Maxsus asboblar", "Asboblar to'plami", "Ehtiyot qismlar va aksessuarlar", "Ustaxona uchun uskunalar"],
+  jihozlar: ["Osnastka", "Drellar, o'ymakorlar va shurup buragichlar uchun", "Doiralar va disklar", "Silliqlash mashinalari uchun", "Ta'mirlash uchun"],
+  santexnika: ["Aralashtirgichlar (smesitellar) va butlovchi qismlar", "Oshxona lavabolari", "Rakovinalar, yuvinish havzalari va pedestallar", "Dush va dush kabinalari", "Dush uchun qurilmalar", "Hojatxonalar va o'rnatish", "Vannalar va butlovchi qismlar", "Santexnika armaturasi va aksessuarlari", "Santexnika to'plamlari"],
+  suv: ["Suvni tozalash va filtrlash", "Quvurlar va suv ta'minoti", "Drenaj va kanalizatsiya", "Yopish va boshqarish klapanlari", "Xavfsizlik armaturasi", "Suv hisoblagichlari va o'rnatish to'plamlari", "Gidroakkumulyatorlar", "Revizion lyuklar", "Santexnika materiallari", "Quvur asboblari"],
+  boyoq: ["Yelim va germetiklar", "Bo'yoqlar", "Rang berilgan bo'yoq", "Emallar", "Qurilish laki", "Aerozol bo'yoqlar", "Yog'och uchun qoplamalar", "Shimdiruvchi tarkiblar (propitka)", "Astarlar (gruntovka)", "Erituvchilar va tozalagichlar", "Kolerlar (rang beruvchilar)", "Lak-bo'yoq uchun qo'shimchalar", "Bo'yoqchi lentalari", "Restavratsiya uchun materiallar", "Rang kataloglari, testerlar va to'plamlar"],
+  pardoz: ["Gulqog'ozlar va yordamchi materiallar", "Pol uchun qoplamalar", "Devor panellari", "O'zi yopishadigan plyonka", "Plitkalar va keramogranit", "Pardozbop g'isht va tosh", "Dekor va lepnina", "Osma shiftlar va butlovchi qismlar", "Mebel uchun to'ldiruvchi materiallar", "Mustahkamlovchi lentalar"],
+  materiallar: ["Qurilish aralashmalari", "Izolyatsiya qoplamalari va materiallari", "Tom yopish va butlovchi qismlar", "Drenaj tizimlari", "Qoplama materiallari", "Metall prokat va metall konstruksiyalar"],
+  eshik: ["Eshiklar", "Tutqichlar, qulflar va furnitura", "Eshik qo'ng'iroqlari va butlovchi qismlar", "Derazalar", "Deraza va eshiklar uchun aksessuarlar", "Rulonli panjurlar (rolstavnilar)", "Ayvon va soyabonlar", "Qavatlararo zinapoyalar va butlovchi qismlar"],
+  metizlar: ["Mebel uchun aksessuarlar va butlovchi qismlar", "Mahkamlash buyumlari va metizlar", "Takelaj", "Temir naqshli (kovka) elementlar", "Plombalash va muhrlash", "Neodim magnitlari", "Joker tizimi", "Konteyner jihozlari", "Pochta qutilari"],
+  elektr: ["Rozetkalar, vilkalar va o'chirgichlar", "Kabellar va simlar", "Kabel tizimlari", "Taqsimlash shchitlari va qutilari", "Kuchlanish stabilizatorlari", "Avtomatika", "Kommutatsiya uskunalari", "Transformatorlar", "Izolyatsiya materiallari", "Quyosh panellari"],
+  isitish: ["Radiatorlar", "Sochiq quritgichlar", "Issiq pollar", "Kaminlar va portallar", "Isitish konvektorlari", "Issiqlik pushkalari va aksessuarlari", "Isitish kabellari", "Pechlar va butlovchi qismlar", "Qozon qismlari", "Sensorlar va regulyatorlar", "Issiqlik tashuvchilar, yuvish va germetiklash", "Isitish tizimlari elementlari", "Aksessuarlar"],
+  ventilyatsiya: ["Mo'rilar (baca) va butlovchi qismlar", "Ventilyatorlar va shamollatish deflektorlari", "Shamollatish uskunalari", "Komponentlar va ehtiyot qismlar"],
+  gaz: [],
+  himoya: ["Nafas olish tizimini himoya qilish", "Ko'zni himoya qilish", "Eshitish a'zolarini himoya qilish", "Qo'llarni himoya qilish", "Oyoqlarni himoya qilish", "Qurilish kaskalari", "Kimyoviy himoya", "Balandlikda ishlash uchun sug'urta", "Yong'in uskunalari", "Ogohlantiruvchi to'siqlar"],
+  texnika: ["Elektr generatorlari", "Stanoklar", "Chastota o'zgartirgichlar", "CNC (ChPU) komponentlari", "Tozalash uskunalari", "Beton va qorishma aralashtirgichlar", "Vibratsiyali uskunalar", "Kichik qurilish texnikasi", "Bo'yash va pardozlash uskunalari", "Sanoat elektr motorlari"],
+  sanoat: [],
+  sauna: ["Elektr kamenkalar", "Aksessuarlar", "Toshlar"],
+  uylar: ["Uylar", "Garajlar", "Saunalar va hammomlar"],
+  oshxona: ["Oshxona anjomlari", "Oziq-ovqat mahsulotlarini saqlash", "Ovqat pishirish uchun idishlar", "Oshxonada tartib", "Krujka, stakan va bokallar", "Termos va termo krujkalar", "Tamaddixona idishlari", "Maydalagich va sharbat chiqargichlar", "Choynak va qahva idishlari", "Pazandachilik aksessuarlari", "Oshxona aksessuarlari", "Bir martali idish va qadoqlash", "Ovqat pishirish uchun shakllar", "Suv uchun filtrlar", "Ichimlik uchun aksessuarlar", "Vino aksessuarlari", "Konservalash uchun tovarlar"],
+  tozalash: ["Tozalash ishlari uchun inventarlar", "Vanna aksessuarlari", "Kiyim va poyabzal parvarishi", "Hammom va sauna tovarlari", "Axlat qutilari va baklar", "Qadoqlash va tashish", "Tarozilar", "Xo'jalik sumkalari", "Sumka-aravachalar"],
+  saqlash: ["Organayzer va ajratuvchilar", "Quti, savat va konteynerlar", "Vakuumli paket va qadoqlagichlar", "Kiyim uchun qoplamalar", "Kir uchun baklar", "Poyabzal uchun qoplamalar", "Soyabon stendlari"],
+  yoritish: ["Yoritish uchun aksessuarlar", "Svetodiod tasmasi", "Lampochkalar", "Projektorlar", "Patronlar va perexodniklar", "Chiroq anjomlari", "O'rnatiladigan yoritgichlar", "Pol va stol uchun yoritgichlar", "Favqulodda uchun yoritgich", "LED panellari", "Devor uchun yoritgichlar", "Sauna uchun yoritgichlar"]
+};
+</script>
+<style>
+  :root{
+    --bg:#F5F6F8; --surface:#FFFFFF; --ink:#111827; --ink-2:#4B5563; --ink-3:#9CA3AF; --line:#E8EAEE;
+    --blue:#2563EB; --blue-2:#1D4FC4; --blue-wash:#EEF3FF;
+    --green:#16A34A; --green-wash:#E8F7EE; --amber:#D97706; --amber-wash:#FFF4E0; --red:#DC2626; --red-wash:#FDECEC;
+    --r:16px; --shadow:0 1px 2px rgba(17,24,39,.04), 0 4px 16px rgba(17,24,39,.05);
+    /* eski nomlar (kontent bo'limi uchun) */
+    --teal:var(--blue); --teal-wash:var(--blue-wash); --ink-soft:var(--ink-2); --brick:var(--red); --brick-wash:var(--red-wash);
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{font-family:'Manrope', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background:var(--bg); color:var(--ink); min-height:100vh; -webkit-font-smoothing:antialiased;}
+  button, input, select, textarea{font-family:inherit; color:inherit;}
+  button{cursor:pointer;}
+  svg{flex-shrink:0;}
+
+  /* ---------- Kirish ---------- */
+  #loginScreen{min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px; background:radial-gradient(1200px 500px at 50% -10%, #DCE7FF, transparent), var(--bg);}
+  .login-card{background:var(--surface); border-radius:24px; box-shadow:0 20px 60px rgba(17,24,39,.10); padding:36px 30px; width:100%; max-width:400px;}
+  .login-logo{width:56px; height:56px; border-radius:16px; background:var(--blue); color:#fff; font-weight:800; font-size:18px; display:flex; align-items:center; justify-content:center; margin-bottom:18px;}
+  .login-card h2{font-size:24px; font-weight:800; letter-spacing:-.02em;}
+  .login-card p{color:var(--ink-2); font-size:14px; margin:6px 0 22px; font-weight:500;}
+  .login-card label{display:block; font-size:13px; font-weight:700; color:var(--ink-2); margin:12px 0 6px;}
+  .login-card input{width:100%; height:48px; padding:0 14px; border-radius:12px; border:1px solid var(--line); background:var(--bg); font-size:15px; outline:none;}
+  .login-card input:focus{border-color:var(--blue); background:#fff; box-shadow:0 0 0 3px var(--blue-wash);}
+  .login-card button{width:100%; height:50px; margin-top:22px; border:none; border-radius:12px; background:var(--blue); color:#fff; font-weight:800; font-size:15px;}
+  .login-card button:disabled{opacity:.6;}
+  .login-err{color:var(--red); background:var(--red-wash); border-radius:10px; padding:10px 12px; font-size:13px; font-weight:600; margin-top:14px; display:none; line-height:1.5; word-break:break-all;}
+
+  /* ---------- Karkas ---------- */
+  #app{display:none; min-height:100vh;}
+  .shell{display:flex; min-height:100vh;}
+  .side{width:248px; flex-shrink:0; background:var(--surface); border-right:1px solid var(--line); padding:20px 14px; display:flex; flex-direction:column; position:sticky; top:0; height:100vh;}
+  .side-logo{display:flex; align-items:center; gap:12px; padding:4px 8px 22px;}
+  .side-logo .lg{width:42px; height:42px; border-radius:12px; background:var(--blue); color:#fff; font-weight:800; display:flex; align-items:center; justify-content:center;}
+  .side-logo b{display:block; font-size:15.5px; font-weight:800; letter-spacing:-.01em;}
+  .side-logo span{display:block; font-size:12px; color:var(--ink-3); font-weight:600;}
+  .nav{display:flex; flex-direction:column; gap:4px;}
+  .nav button{display:flex; align-items:center; gap:12px; height:44px; padding:0 12px; border:none; background:none; border-radius:12px; font-size:14px; font-weight:700; color:var(--ink-2); text-align:left; position:relative;}
+  .nav button svg{width:20px; height:20px;}
+  .nav button:hover{background:var(--bg);}
+  .nav button.active{background:var(--blue-wash); color:var(--blue);}
+  .nav .count{margin-left:auto; min-width:22px; height:22px; padding:0 7px; border-radius:11px; background:var(--blue); color:#fff; font-size:11.5px; font-weight:800; display:flex; align-items:center; justify-content:center;}
+  .side-foot{margin-top:auto; border-top:1px solid var(--line); padding-top:14px; display:flex; align-items:center; gap:10px;}
+  .avatar{width:36px; height:36px; border-radius:50%; background:var(--blue-wash); color:var(--blue); font-weight:800; font-size:14px; display:flex; align-items:center; justify-content:center; flex-shrink:0;}
+  .side-foot .who{flex:1; min-width:0; font-size:12.5px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .side-foot .who small{display:block; color:var(--ink-3); font-weight:600;}
+  .icon-btn{width:36px; height:36px; border-radius:10px; border:1px solid var(--line); background:var(--surface); display:flex; align-items:center; justify-content:center; color:var(--ink-2);}
+  .icon-btn svg{width:18px; height:18px;}
+  .main{flex:1; min-width:0; display:flex; flex-direction:column;}
+  .top{display:flex; align-items:center; gap:14px; padding:22px 32px 6px;}
+  .top h1{font-size:26px; font-weight:800; letter-spacing:-.02em;}
+  .top .sub{font-size:13.5px; color:var(--ink-3); font-weight:600; margin-top:2px;}
+  .top .right{margin-left:auto; display:flex; gap:10px; align-items:center;}
+  .content{padding:18px 32px 40px; max-width:1240px; width:100%;}
+  .panel{display:none;}
+  .panel.active{display:block; animation:fade .25s ease;}
+  @keyframes fade{from{opacity:0; transform:translateY(6px)}to{opacity:1; transform:none}}
+
+  /* ---------- Umumiy ---------- */
+  .btn{height:42px; padding:0 16px; border-radius:12px; border:1px solid var(--line); background:var(--surface); font-weight:700; font-size:13.5px; display:inline-flex; align-items:center; justify-content:center; gap:8px; white-space:nowrap; text-decoration:none; color:var(--ink);}
+  .btn svg{width:17px; height:17px;}
+  .btn:hover{border-color:#D5D9E0;}
+  .btn-primary, .btn.primary{background:var(--blue) !important; border-color:var(--blue) !important; color:#fff !important;}
+  .btn-primary:hover{background:var(--blue-2) !important;}
+  .btn.danger{color:var(--red);}
+  .btn.ghost{background:var(--blue-wash); border-color:transparent; color:var(--blue);}
+  .card{background:var(--surface); border-radius:var(--r); box-shadow:var(--shadow); padding:20px;}
+  .card-h{display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; gap:10px;}
+  .card-h h3{font-size:16px; font-weight:800; letter-spacing:-.01em;}
+  .card-h a, .card-h .link{font-size:13px; font-weight:700; color:var(--blue); text-decoration:none; border:none; background:none;}
+  .empty{text-align:center; color:var(--ink-3); font-size:14px; font-weight:600; padding:36px 10px;}
+  .toolbar{display:flex; gap:10px; margin-bottom:16px; align-items:center; flex-wrap:wrap;}
+  .search{flex:1; min-width:220px; position:relative;}
+  .search svg{position:absolute; left:14px; top:50%; transform:translateY(-50%); width:18px; height:18px; color:var(--ink-3);}
+  .search input{width:100%; height:42px; padding:0 14px 0 42px; border-radius:12px; border:1px solid var(--line); background:var(--surface); font-size:14px; outline:none;}
+  .search input:focus, .toolbar select:focus{border-color:var(--blue); box-shadow:0 0 0 3px var(--blue-wash);}
+  .toolbar select{height:42px; padding:0 12px; border-radius:12px; border:1px solid var(--line); background:var(--surface); font-size:13.5px; font-weight:600; outline:none; max-width:260px;}
+  .chips{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;}
+  .chip{height:36px; padding:0 14px; border-radius:999px; border:1px solid var(--line); background:var(--surface); font-size:13px; font-weight:700; color:var(--ink-2); display:inline-flex; align-items:center; gap:8px;}
+  .chip .n{min-width:20px; height:20px; padding:0 6px; border-radius:10px; background:var(--bg); font-size:11.5px; display:inline-flex; align-items:center; justify-content:center;}
+  .chip.on{background:var(--ink); border-color:var(--ink); color:#fff;}
+  .chip.on .n{background:rgba(255,255,255,.18); color:#fff;}
+  .pill{display:inline-flex; align-items:center; gap:6px; height:26px; padding:0 10px; border-radius:999px; font-size:12px; font-weight:800; white-space:nowrap;}
+  .pill::before{content:''; width:6px; height:6px; border-radius:50%; background:currentColor;}
+  .st-yangi{background:var(--blue-wash); color:var(--blue);}
+  .st-jarayonda{background:var(--amber-wash); color:var(--amber);}
+  .st-yetkazildi{background:var(--green-wash); color:var(--green);}
+  .st-bekor{background:var(--red-wash); color:var(--red);}
+  .hint{font-size:12.5px; color:var(--ink-3); font-weight:600; margin:-4px 0 14px;}
+
+  /* ---------- Bosh sahifa ---------- */
+  .kpis{display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:16px; margin-bottom:16px;}
+  .kpi{background:var(--surface); border-radius:var(--r); box-shadow:var(--shadow); padding:18px; display:flex; flex-direction:column; gap:10px;}
+  .kpi .ic{width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center;}
+  .kpi .ic svg{width:20px; height:20px;}
+  .kpi .lb{font-size:13px; font-weight:700; color:var(--ink-3);}
+  .kpi .vl{font-size:24px; font-weight:800; letter-spacing:-.02em; line-height:1.1;}
+  .kpi .df{font-size:12.5px; font-weight:700;}
+  .up{color:var(--green);} .down{color:var(--red);} .flat{color:var(--ink-3);}
+  .dash-grid{display:grid; grid-template-columns:minmax(0, 1.65fr) minmax(0, 1fr); gap:16px;}
+  .dash-col{display:flex; flex-direction:column; gap:16px;}
+  .chart{width:100%; height:220px;}
+  .seg{display:inline-flex; background:var(--bg); border-radius:10px; padding:3px;}
+  .seg button{height:30px; padding:0 12px; border:none; background:none; border-radius:8px; font-size:12.5px; font-weight:700; color:var(--ink-2);}
+  .seg button.on{background:var(--surface); color:var(--ink); box-shadow:0 1px 3px rgba(0,0,0,.08);}
+  .mini-row{display:flex; align-items:center; gap:12px; padding:11px 0; border-bottom:1px solid var(--line);}
+  .mini-row:last-child{border-bottom:none;}
+  .mini-row .t{flex:1; min-width:0;}
+  .mini-row .t b{display:block; font-size:14px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .mini-row .t small{display:block; font-size:12px; color:var(--ink-3); font-weight:600;}
+  .mini-row .v{font-size:14px; font-weight:800; white-space:nowrap;}
+  .bar{height:8px; border-radius:4px; background:var(--bg); overflow:hidden; margin-top:6px;}
+  .bar i{display:block; height:100%; border-radius:4px; background:var(--blue);}
+  .quick{display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px;}
+  .quick button, .quick a{height:auto; padding:14px; border-radius:14px; border:1px solid var(--line); background:var(--surface); display:flex; flex-direction:column; align-items:flex-start; gap:8px; font-size:13px; font-weight:700; text-decoration:none; color:var(--ink);}
+  .quick .qi{width:34px; height:34px; border-radius:10px; background:var(--blue-wash); color:var(--blue); display:flex; align-items:center; justify-content:center;}
+  .quick .qi svg{width:18px; height:18px;}
+
+  /* ---------- Buyurtmalar ---------- */
+  .olist{display:flex; flex-direction:column; gap:10px;}
+  .orow{background:var(--surface); border-radius:var(--r); box-shadow:var(--shadow); overflow:hidden;}
+  .orow-h{display:grid; grid-template-columns:44px minmax(0,1.6fr) minmax(0,1fr) minmax(0,.9fr) auto 22px; gap:14px; align-items:center; padding:14px 18px; cursor:pointer;}
+  .orow-h:hover{background:#FAFBFC;}
+  .orow-h .nm b{display:block; font-size:14.5px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .orow-h .nm small{display:block; font-size:12.5px; color:var(--ink-3); font-weight:600;}
+  .orow-h .mt{font-size:13px; color:var(--ink-2); font-weight:600;}
+  .orow-h .mt small{display:block; color:var(--ink-3); font-size:12px;}
+  .orow-h .sum{font-size:15px; font-weight:800; text-align:right;}
+  .orow-h .chev{color:var(--ink-3); transition:transform .2s;}
+  .orow.open .orow-h .chev{transform:rotate(180deg);}
+  .orow-b{display:none; border-top:1px solid var(--line); padding:16px 18px 18px; background:#FCFCFD;}
+  .orow.open .orow-b{display:block;}
+  .ob-grid{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:20px;}
+  .ob-sec h4{font-size:12px; font-weight:800; color:var(--ink-3); text-transform:uppercase; letter-spacing:.05em; margin-bottom:8px;}
+  .ob-info{display:flex; flex-direction:column; gap:7px; font-size:13.5px; font-weight:600; color:var(--ink-2);}
+  .ob-info a{color:var(--blue); text-decoration:none; font-weight:700;}
+  .ob-items div{display:flex; justify-content:space-between; gap:12px; font-size:13.5px; padding:6px 0; border-bottom:1px dashed var(--line);}
+  .ob-items div:last-child{border-bottom:none;}
+  .ob-total{display:flex; justify-content:space-between; font-weight:800; font-size:15px; margin-top:8px;}
+  .ob-actions{display:flex; gap:8px; flex-wrap:wrap; margin-top:16px;}
+  .ob-actions button{height:38px; padding:0 14px; border-radius:10px; border:1px solid var(--line); background:var(--surface); font-weight:700; font-size:13px;}
+  .ob-actions button.cur{border-color:transparent;}
+
+  /* ---------- Mahsulotlar ---------- */
+  .tbl{background:var(--surface); border-radius:var(--r); box-shadow:var(--shadow); overflow:hidden;}
+  .tr{display:grid; grid-template-columns:52px minmax(0,2.4fr) minmax(0,1fr) minmax(0,.8fr) minmax(0,.9fr) 96px; gap:14px; align-items:center; padding:10px 18px; border-bottom:1px solid var(--line);}
+  .tr:last-child{border-bottom:none;}
+  .tr.head{font-size:12px; font-weight:800; color:var(--ink-3); text-transform:uppercase; letter-spacing:.04em; padding:12px 18px; background:#FAFBFC;}
+  .tr:not(.head):hover{background:#FAFBFC;}
+  .thumb{width:44px; height:44px; border-radius:10px; background:var(--bg); display:flex; align-items:center; justify-content:center; overflow:hidden; font-weight:800; color:var(--ink-3); font-size:13px;}
+  .thumb img{width:100%; height:100%; object-fit:cover;}
+  .tr .pn b{display:block; font-size:14px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .tr .pn small{display:block; font-size:12px; color:var(--ink-3); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .tr .pr{font-size:14px; font-weight:800;}
+  .tr .pr s{display:block; font-size:12px; color:var(--ink-3); font-weight:600;}
+  .tr .sk{font-size:13.5px; font-weight:700;}
+  .tag{display:inline-flex; height:24px; padding:0 9px; border-radius:7px; font-size:11.5px; font-weight:800; align-items:center; white-space:nowrap;}
+  .tag.sale{background:var(--green-wash); color:var(--green);}
+  .tag.soon{background:var(--amber-wash); color:var(--amber);}
+  .tag.hid{background:var(--bg); color:var(--ink-3);}
+  .tag.smp{background:var(--blue-wash); color:var(--blue);}
+  .tag.low{background:var(--red-wash); color:var(--red);}
+  .more-btn{display:block; margin:14px auto 0; }
+
+  /* Yon oyna (tahrirlash) */
+  .drawer-bg{position:fixed; inset:0; background:rgba(17,24,39,.35); z-index:200; opacity:0; pointer-events:none; transition:opacity .2s;}
+  .drawer-bg.open{opacity:1; pointer-events:auto;}
+  .drawer{position:fixed; top:0; right:0; bottom:0; width:100%; max-width:480px; background:var(--surface); z-index:201; transform:translateX(100%); transition:transform .25s cubic-bezier(.2,.8,.2,1); display:flex; flex-direction:column; box-shadow:-10px 0 40px rgba(17,24,39,.12);}
+  .drawer.open{transform:none;}
+  .dr-h{display:flex; align-items:center; gap:12px; padding:18px 20px; border-bottom:1px solid var(--line);}
+  .dr-h h3{flex:1; font-size:17px; font-weight:800; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .dr-b{flex:1; overflow-y:auto; padding:18px 20px;}
+  .dr-f{display:flex; gap:10px; padding:14px 20px; border-top:1px solid var(--line);}
+  .dr-f .btn{flex:1;}
+  .fgrid{display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px 14px;}
+  .field{display:flex; flex-direction:column; gap:6px;}
+  .field.wide{grid-column:1/-1;}
+  .field label{font-size:12.5px; font-weight:700; color:var(--ink-2);}
+  .field input, .field select, .field textarea{width:100%; height:42px; padding:0 12px; border-radius:10px; border:1px solid var(--line); background:var(--surface); font-size:14px; outline:none;}
+  .field textarea{height:auto; padding:10px 12px; resize:vertical;}
+  .field input:focus, .field select:focus, .field textarea:focus{border-color:var(--blue); box-shadow:0 0 0 3px var(--blue-wash);}
+  .switches{display:flex; flex-direction:column; gap:10px; margin-top:16px;}
+  .switch{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; border:1px solid var(--line); border-radius:12px; font-size:13.5px; font-weight:700; cursor:pointer;}
+  .switch small{display:block; font-size:12px; color:var(--ink-3); font-weight:600; margin-top:2px;}
+  .switch input{width:20px; height:20px; accent-color:var(--blue);}
+  .img-field{margin-bottom:16px;}
+  .img-field .preview-img{margin-bottom:10px; cursor:pointer; border:1.5px dashed #CBD5E1;}
+  .img-field .preview-img:has(img){border-style:solid; border-color:var(--line);}
+  .preview-img span{display:flex; flex-direction:column; align-items:center; gap:4px; color:var(--blue);}
+  .preview-img span svg{width:30px; height:30px;}
+  .preview-img span b{font-size:14px;}
+  .preview-img span small{font-size:12px; color:var(--ink-3); font-weight:600;}
+  .img-btns{display:flex; gap:8px; flex-wrap:wrap;}
+  .img-btns .btn{height:38px; padding:0 12px; font-size:13px; cursor:pointer;}
+  .img-btns .btn svg, .btn svg{width:17px; height:17px; flex-shrink:0;}
+  .img-url, .inp, .ta{width:100%; height:42px; margin-top:8px; padding:0 12px; border-radius:12px; border:1px solid var(--line); font:inherit; font-size:14px; outline:none; background:#fff;}
+  .ta{height:auto; padding:10px 12px; resize:vertical; margin-top:0;}
+  .img-url:focus, .inp:focus, .ta:focus{border-color:var(--blue); box-shadow:0 0 0 3px var(--blue-wash);}
+  .flabel{font-size:12.5px; font-weight:700; color:var(--ink-2);}
+  .switch-row{display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:16px; padding-top:14px; border-top:1px solid var(--line);}
+  .switch-row b{display:block; font-size:13.5px;} .switch-row small{display:block; font-size:12px; color:var(--ink-3); font-weight:600;}
+  .switch-row input[type=checkbox]{width:20px; height:20px; accent-color:var(--blue); flex-shrink:0;}
+  .ob-print{margin-left:auto; display:flex; gap:8px;}
+  .ob-print button svg{width:16px; height:16px;}
+  .ob-print button{display:inline-flex; align-items:center; gap:6px;}
+  .cr{display:grid; grid-template-columns:44px minmax(0,2fr) minmax(0,.8fr) minmax(0,1fr) minmax(0,1fr) 120px; gap:14px; align-items:center; padding:11px 18px; border-bottom:1px solid var(--line); cursor:pointer;}
+  .cr:last-child{border-bottom:none;}
+  .cr:not(.head):hover{background:#FAFBFC;}
+  .cr.head{cursor:default; padding:12px 18px; font-size:11.5px; font-weight:800; color:var(--ink-3); text-transform:uppercase; letter-spacing:.06em; background:#FAFBFC;}
+  .cr .avatar{width:40px; height:40px;}
+  .cr .pn b{display:flex; align-items:center; gap:6px; font-size:14px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .cr .pn small{display:block; font-size:12px; color:var(--ink-3); font-weight:600;}
+  .cr .cnt{font-size:14px; font-weight:700;} .cr .cnt small{display:block; font-size:11.5px; color:var(--red); font-weight:700;}
+  .cr .pr{font-size:14px; font-weight:800;}
+  .cr .cl-last{font-size:13px; color:var(--ink-2); font-weight:600;}
+  .cr .ct{text-align:right;}
+  .tgdot{display:inline-flex; width:18px; height:18px; border-radius:50%; background:#E5F2FF; color:#2AABEE; align-items:center; justify-content:center; flex-shrink:0;}
+  .tgdot svg{width:10px; height:10px;}
+  .cstats{display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:10px;}
+  .cstats div{background:var(--bg); border-radius:12px; padding:10px 12px;}
+  .cstats small{display:block; font-size:11.5px; color:var(--ink-3); font-weight:700;}
+  .cstats b{display:block; font-size:15px; font-weight:800; margin-top:2px;}
+  .sec-t{font-size:12px; font-weight:800; color:var(--ink-3); text-transform:uppercase; letter-spacing:.06em; margin:20px 0 8px;}
+  .chips .chip{cursor:pointer;}
+  button:disabled{opacity:.55; cursor:not-allowed;}
+  .preview-img{width:100%; height:180px; border-radius:14px; background:var(--bg); display:flex; align-items:center; justify-content:center; overflow:hidden; margin-bottom:16px; color:var(--ink-3); font-weight:700; font-size:13px;}
+  .preview-img img{width:100%; height:100%; object-fit:contain; background:#fff;}
+
+  /* ---------- Kontent va xabarlar (eski bloklar yangi uslubda) ---------- */
+  .broadcast-card{background:var(--surface); border-radius:var(--r); box-shadow:var(--shadow); padding:22px;}
+  .section-title{font-size:16px; font-weight:800; margin-bottom:10px;}
+  .broadcast-card input, .broadcast-card textarea{width:100%; padding:11px 14px; border-radius:12px; border:1px solid var(--line); font-size:14px; outline:none; margin-bottom:12px; background:var(--surface);}
+  .broadcast-card textarea{min-height:120px; resize:vertical;}
+  .broadcast-card input:focus, .broadcast-card textarea:focus{border-color:var(--blue); box-shadow:0 0 0 3px var(--blue-wash);}
+  .broadcast-send{width:100%; height:48px; border:none; border-radius:12px; background:var(--blue); color:#fff; font-weight:800; font-size:14.5px;}
+  .broadcast-send:disabled{opacity:.6;}
+  .prod-card{border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin-bottom:10px; background:var(--surface);}
+  .prod-card.is-hidden{opacity:.55;}
+  .prod-top{display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:8px;}
+  .prod-name{font-weight:800; font-size:14px;}
+  .prod-cat{font-size:12px; color:var(--ink-3); font-weight:600; word-break:break-all;}
+  .prod-fields{display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:10px 14px;}
+  .prod-fields .field input, .prod-fields .field select{height:40px;}
+  .prod-actions{display:flex; gap:8px; margin-top:10px;}
+  .prod-save{flex:1; height:38px; border:none; border-radius:10px; background:var(--blue); color:#fff; font-weight:800; font-size:13px;}
+  .prod-del{height:38px; padding:0 14px; border:none; border-radius:10px; background:var(--red-wash); color:var(--red); font-weight:800; font-size:13px;}
+  .badge-s{font-size:11px; font-weight:800; padding:2px 8px; border-radius:6px; margin-left:6px;}
+  .badge-hidden{background:var(--red-wash); color:var(--red);}
+  details summary{list-style:none;}
+  details summary::-webkit-details-marker{display:none;}
+
+  /* ---------- Modal ---------- */
+  .modal-bg{display:none; position:fixed; inset:0; background:rgba(17,24,39,.4); z-index:210; align-items:center; justify-content:center; padding:16px;}
+  .modal{background:#fff; border-radius:20px; padding:24px; width:100%; max-width:480px; box-shadow:0 20px 60px rgba(17,24,39,.2); max-height:92vh; overflow-y:auto;}
+  .modal h3{margin-bottom:16px; font-size:18px; font-weight:800;}
+  .modal-btns{display:flex; gap:10px; margin-top:18px;}
+  .modal-btns .btn{flex:1;}
+
+  .toast{position:fixed; bottom:24px; left:50%; transform:translateX(-50%) translateY(20px); background:var(--ink); color:#fff; font-size:13.5px; font-weight:700; padding:11px 18px; border-radius:12px; opacity:0; pointer-events:none; transition:all .25s; z-index:300; box-shadow:0 10px 30px rgba(0,0,0,.2);}
+  .toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
+  .mnav{display:none;}
+
+  /* ---------- Telefon ---------- */
+  @media (max-width: 960px){
+    .kpis{grid-template-columns:repeat(2, minmax(0,1fr));}
+    .dash-grid{grid-template-columns:minmax(0,1fr);}
+  }
+  .card-h{flex-wrap:wrap;}
+  .chart{display:block;}
+  @media (max-width: 760px){
+    .side{display:none;}
+    .top{padding:16px 16px 2px;}
+    .top h1{font-size:22px;}
+    .top .right .btn span{display:none;}
+    .content{padding:12px 16px 100px;}
+    .kpi .vl{font-size:18px;}
+    .kpi{padding:14px;}
+    .card{padding:16px;}
+    .bc-grid{grid-template-columns:minmax(0,1fr) !important;}
+    .mini-row .v{min-width:0 !important;}
+    .orow-h{grid-template-columns:38px minmax(0,1fr) auto; gap:10px; padding:12px 14px;}
+    .orow-h .mt, .orow-h .chev{display:none;}
+    .orow-h .sum{grid-column:2; text-align:left; font-size:14px;}
+    .orow-h .pill{grid-column:3; grid-row:1;}
+    .ob-grid{grid-template-columns:1fr;}
+    .tr{grid-template-columns:44px minmax(0,1fr) auto; gap:10px; padding:10px 14px;}
+    .tr.head{display:none;}
+    .tr .ct, .tr .sk-col{display:none;}
+    .tr .pr{grid-column:3; text-align:right;}
+    .tr .ac{grid-column:2 / 4;}
+    .mnav{display:flex; position:fixed; left:0; right:0; bottom:0; z-index:150; background:rgba(255,255,255,.97); backdrop-filter:blur(10px); border-top:1px solid var(--line); padding:6px 4px calc(6px + env(safe-area-inset-bottom));}
+    .cr{grid-template-columns:40px minmax(0,1fr) auto; gap:10px; padding:11px 14px;}
+    .cr.head{display:none;}
+    .cr .cnt, .cr .cl-last{display:none;}
+    .cr .ct{display:none;}
+    .ob-print{margin-left:0; width:100%;}
+    .ob-print button{flex:1; justify-content:center;}
+    .mnav button{flex:1; min-width:0; border:none; background:none; display:flex; flex-direction:column; align-items:center; gap:3px; padding:6px 0; color:var(--ink-3); font-size:10.5px; font-weight:700; position:relative;}
+    .mnav button svg{width:22px; height:22px;}
+    .mnav button.active{color:var(--blue);}
+    .mnav .count{position:absolute; top:0; left:calc(50% + 6px); min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:var(--blue); color:#fff; font-size:10.5px; font-weight:800; display:flex; align-items:center; justify-content:center;}
+  }
+</style>
+</head>
+<body>
+
+<!-- KIRISH -->
+<div id="loginScreen">
+  <div class="login-card">
+    <div class="login-logo">EM</div>
+    <h2>Boshqaruv paneli</h2>
+    <p>Eshonguzar M34 — davom etish uchun kiring</p>
+    <label for="emailInput">Email</label>
+    <input type="email" id="emailInput" placeholder="siz@pochta.uz" autocomplete="username">
+    <label for="passInput">Parol</label>
+    <input type="password" id="passInput" placeholder="••••••••" autocomplete="current-password">
+    <button id="loginBtn" onclick="tryLogin()">Kirish</button>
+    <div class="login-err" id="loginErr"></div>
+  </div>
+</div>
+
+<!-- ILOVA -->
+<div id="app">
+<div class="shell">
+  <aside class="side">
+    <div class="side-logo"><div class="lg">EM</div><div><b>Eshonguzar M34</b><span>Boshqaruv paneli</span></div></div>
+    <nav class="nav" id="sideNav"></nav>
+    <div class="side-foot">
+      <div class="avatar" id="avatarLetter">A</div>
+      <div class="who"><span id="whoami">—</span><small>Administrator</small></div>
+      <button class="icon-btn" onclick="logout()" aria-label="Chiqish" title="Chiqish"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg></button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <div class="top">
+      <div><h1 id="pageTitle">Bosh sahifa</h1><div class="sub" id="pageSub"></div></div>
+      <div class="right">
+        <a class="btn" href="./" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M9 20v-6h6v6"/></svg><span>Do'konni ochish</span></a>
+        <button class="icon-btn mobile-only" onclick="logout()" aria-label="Chiqish" style="display:none"></button>
+      </div>
+    </div>
+
+    <div class="content">
+      <section class="panel active" id="panel-dashboard"><div id="dashboardContent"><div class="empty">Yuklanmoqda…</div></div></section>
+
+      <section class="panel" id="panel-orders">
+        <div class="toolbar">
+          <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7.5"/><path d="M21 21l-4.3-4.3"/></svg><input type="text" id="orderSearch" placeholder="Ism, telefon yoki buyurtma raqami..." oninput="renderOrders()"></div>
+          <button class="btn" onclick="openReport()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>Excel hisobot</button>
+        </div>
+        <div class="chips" id="orderChips"></div>
+        <div class="hint">Ombor qoldig'i buyurtma "Jarayonda" yoki "Yetkazildi" qilinganda kamayadi, "Bekor" qilinsa qaytadi.</div>
+        <div id="ordersList"><div class="empty">Yuklanmoqda…</div></div>
+      </section>
+
+      <section class="panel" id="panel-clients">
+        <div class="kpis" id="clientsKpis"></div>
+        <div class="toolbar">
+          <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7.5"/><path d="M21 21l-4.3-4.3"/></svg><input type="text" id="clientSearch" placeholder="Ism yoki telefon..." oninput="renderClients()"></div>
+          <select id="clientSort" onchange="clientSort=this.value;renderClients()"><option value="spent">Ko'p xarid qilganlar</option><option value="count">Ko'p buyurtma berganlar</option><option value="last">Yaqinda kelganlar</option></select>
+          <button class="btn btn-primary" id="clientSegBtn" onclick="openSegMsg()">Xabar</button>
+        </div>
+        <div class="chips" id="clientChips"></div>
+        <div id="clientsList"><div class="empty">Yuklanmoqda…</div></div>
+      </section>
+
+      <section class="panel" id="panel-products">
+        <div class="toolbar">
+          <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7.5"/><path d="M21 21l-4.3-4.3"/></svg><input type="text" id="prodSearch" placeholder="Mahsulot nomi yoki ID..." oninput="renderProducts()"></div>
+          <select id="prodCatFilter" onchange="renderProducts()"></select>
+          <button class="btn btn-primary" onclick="openAddProductModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Yangi mahsulot</button>
+        </div>
+        <select id="prodStateFilter" onchange="renderProducts()" style="display:none">
+          <option value="all">Hammasi</option><option value="sale">Sotuvda</option><option value="soon">Tez orada</option>
+          <option value="hidden">Yashirilgan</option><option value="low">Kam qolgan</option><option value="sample">Namunalar</option>
+        </select>
+        <div class="chips" id="prodChips"></div>
+        <div id="productsList"><div class="empty">Yuklanmoqda…</div></div>
+      </section>
+
+      <section class="panel" id="panel-content">
+        <div class="hint" style="margin-top:0">Do'konning bosh sahifasini bezash: bannerlar, hikoyalar, videolar va brendlar. O'zgarishlar do'konda darhol ko'rinadi.</div>
+        <div id="contentPanel"><div class="empty">Yuklanmoqda…</div></div>
+      </section>
+
+      <section class="panel" id="panel-broadcast">
+        <div style="display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); gap:16px" class="bc-grid">
+        <div class="broadcast-card">
+          <div class="section-title">Barcha mijozlarga xabar</div>
+          <div style="font-size:13px; color:var(--ink-2); font-weight:600; margin-bottom:14px;">Ro'yxatda: <b id="subsCount" style="color:var(--blue)">—</b> ta mijoz (do'konni Telegram ichida ochganlar)</div>
+          <textarea id="broadcastText" placeholder="Xabar matni..." maxlength="1000"></textarea>
+          <input type="text" id="broadcastImg" placeholder="Rasm havolasi, https://... (ixtiyoriy)">
+          <input type="text" id="broadcastBtnText" placeholder="Tugma matni, masalan: Do'konni ochish (ixtiyoriy)">
+          <input type="text" id="broadcastBtnUrl" placeholder="Tugma havolasi, https://t.me/EshonguzarM34Bot (ixtiyoriy)">
+          <button class="broadcast-send" id="broadcastBtn" onclick="sendBroadcast()">Hammaga yuborish</button>
+          <div id="broadcastResult" style="margin-top:12px; font-size:13.5px; text-align:center;"></div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+        <div class="card" id="notifyCard"></div>
+        <div class="card">
+          <div class="card-h"><h3>Maslahatlar</h3></div>
+          <div style="display:flex; flex-direction:column; gap:12px; font-size:13.5px; line-height:1.55; color:var(--ink-2); font-weight:600">
+            <div>• Haftasiga 1–2 martadan ko'p yubormang — aks holda mijozlar botni bloklaydi.</div>
+            <div>• Eng yaxshisi: aksiya yoki yangi mahsulot haqida, rasm va «Do'konni ochish» tugmasi bilan.</div>
+            <div>• Rasmli xabar matni 1024 belgidan oshmasin.</div>
+            <div>• Botni bloklagan mijozlar ro'yxatdan avtomatik olib tashlanadi.</div>
+          </div>
+        </div>
+        </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+<nav class="mnav" id="mobNav"></nav>
+</div>
+
+<!-- Mahsulotni tahrirlash oynasi -->
+<div class="drawer-bg" id="drawerBg" onclick="closeDrawer()"></div>
+<aside class="drawer" id="drawer" aria-label="Mahsulotni tahrirlash"></aside>
+
+<!-- MODAL: Yangi mahsulot -->
+<div class="modal-bg" id="addProductModal">
+  <div class="modal">
+    <h3>Yangi mahsulot</h3>
+    <div class="fgrid">
+      <div class="field wide"><label for="newProdName">Nomi</label><input type="text" id="newProdName" placeholder="Masalan: Bolg'a (500 g)" maxlength="120"></div>
+      <div class="field"><label for="newProdCat">Toifa</label><select id="newProdCat" onchange="fillSubcats()"></select></div>
+      <div class="field"><label for="newProdSubcat">Bo'lim</label><select id="newProdSubcat"></select></div>
+      <div class="field"><label for="newProdPrice">Narxi (so'm)</label><input type="number" id="newProdPrice" placeholder="45000" min="0"></div>
+      <div class="field"><label for="newProdStock">Zaxira (bo'sh = cheksiz)</label><input type="number" id="newProdStock" placeholder="∞" min="0"></div>
+      <div class="field wide"><label for="newProdDesc">Tavsif</label><textarea id="newProdDesc" rows="2" placeholder="Qisqa tavsif (ixtiyoriy)" maxlength="300"></textarea></div>
+      <div class="field wide"><label>Rasm (ixtiyoriy)</label><div id="newImgSlot"></div></div>
+    </div>
+    <div class="modal-btns">
+      <button class="btn" onclick="closeAddProductModal()">Bekor qilish</button>
+      <button class="btn btn-primary" onclick="saveNewProduct()">Saqlash</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Excel hisobot -->
+<div class="modal-bg" id="reportModal" onclick="if(event.target===this)closeReport()">
+  <div class="modal" style="max-width:520px">
+    <h3>Excel hisobot</h3>
+    <div class="chips" id="repChips" style="margin-bottom:12px"></div>
+    <div class="fgrid" id="repDates" style="display:none;margin-bottom:12px">
+      <div class="field"><label for="repFrom">Qaysi sanadan</label><input type="date" id="repFrom" onchange="updateReportPreview()"></div>
+      <div class="field"><label for="repTo">Qaysi sanagacha</label><input type="date" id="repTo" onchange="updateReportPreview()"></div>
+    </div>
+    <label class="switch-row" style="margin:0 0 12px;border-top:none;padding-top:0"><div><b>Bekor qilinganlarni ham qo'shish</b><small>Tushum baribir faqat bekor qilinmaganlardan hisoblanadi</small></div><input type="checkbox" id="repCancelled" onchange="updateReportPreview()"></label>
+    <div class="cstats" id="repPreview"></div>
+    <div class="hint" style="margin:12px 0 0">Faylda 5 ta varaq: Xulosa, Buyurtmalar, Mahsulotlar (nima qancha sotilgan), Kunlar, Ombor.</div>
+    <div class="modal-btns">
+      <button class="btn" onclick="closeReport()">Yopish</button>
+      <button class="btn btn-primary" id="repBtn" onclick="downloadReport()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>Excel yuklab olish</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Guruhga xabar -->
+<div class="modal-bg" id="segMsgModal" onclick="if(event.target===this)closeSegMsg()">
+  <div class="modal">
+    <h3>Mijozlarga xabar</h3>
+    <div class="hint" id="segMsgInfo" style="margin:0 0 12px"></div>
+    <textarea id="segMsgText" class="ta" rows="5" maxlength="1000" placeholder="Masalan: Hurmatli mijoz! Siz uchun 10% chegirma — faqat shu hafta."></textarea>
+    <div id="segMsgResult" style="margin-top:10px;font-size:13px;text-align:center"></div>
+    <div class="modal-btns">
+      <button class="btn" onclick="closeSegMsg()">Yopish</button>
+      <button class="btn btn-primary" id="segMsgBtn" onclick="sendSegMsg()">Yuborish</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+if(!window.firebase){
+  const err = document.getElementById('loginErr');
+  err.textContent = "Firebase yuklanmadi. Internet aloqasini tekshirib, sahifani yangilang.";
+  err.style.display = 'block';
+  throw new Error('Firebase yuklanmadi');
+}
+firebase.initializeApp(FIREBASE_CONFIG);
+const db = firebase.database();
+const auth = firebase.auth();
+
+/* ---------------- Holat ---------------- */
+let ordersCache = {}, stockCache = {}, overridesCache = {}, customCache = {}, usersCache = {};
+let listeners = [];
+let initialOrdersLoaded = false;
+let lastSeenOrderTs = Number(localStorage.getItem('admin_last_seen_order') || 0);
+
+/* ---------------- Yordamchilar ---------------- */
+function esc(s){
+  return String(s ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function formatSom(n){ return Math.round(Number(n)||0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " so'm"; }
+const UZ_MONTHS = ['yanvar','fevral','mart','aprel','may','iyun','iyul','avgust','sentabr','oktabr','noyabr','dekabr'];
+const UZ_DAYS = ['Yakshanba','Dushanba','Seshanba','Chorshanba','Payshanba','Juma','Shanba'];
+const p2 = n => String(n).padStart(2, '0');
+function fmtTime(ts){
+  if(!ts) return '';
+  const d = new Date(ts), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1);
+  const hm = `${p2(d.getHours())}:${p2(d.getMinutes())}`;
+  if(d.toDateString() === now.toDateString()) return `Bugun, ${hm}`;
+  if(d.toDateString() === y.toDateString()) return `Kecha, ${hm}`;
+  return `${d.getDate()}-${UZ_MONTHS[d.getMonth()]}${d.getFullYear() !== now.getFullYear() ? ' ' + d.getFullYear() : ''}, ${hm}`;
+}
+function catName(catId){ const c = CATEGORIES.find(c=>c.id===catId); return c ? c.name : (catId || '—'); }
+function showToast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(window._tt); window._tt = setTimeout(()=>t.classList.remove('show'), 2200);
+}
+const BASE_BY_ID = new Map(PRODUCTS.map(p=>[String(p.id), p]));
+
+/* ---------------- Kirish (Firebase Auth) ---------------- */
+async function tryLogin(){
+  const email = document.getElementById('emailInput').value.trim();
+  const pass = document.getElementById('passInput').value;
+  const err = document.getElementById('loginErr');
+  const btn = document.getElementById('loginBtn');
+  err.style.display = 'none';
+  if(!email || !pass){ err.textContent = "Email va parolni kiriting"; err.style.display = 'block'; return; }
+  btn.disabled = true; btn.textContent = "Tekshirilmoqda...";
+  try{
+    await auth.signInWithEmailAndPassword(email, pass);
+  } catch(e){
+    err.textContent = "Email yoki parol noto'g'ri";
+    err.style.display = 'block';
+  }
+  btn.disabled = false; btn.textContent = "Kirish";
+}
+function logout(){ auth.signOut(); }
+['emailInput','passInput'].forEach(id=>document.getElementById(id).addEventListener('keydown', e=>{ if(e.key === 'Enter') tryLogin(); }));
+
+auth.onAuthStateChanged(async user=>{
+  stopListeners();
+  if(!user){ showLogin(); return; }
+  // Faqat bazadagi admins/<uid> = true bo'lganlar kira oladi
+  let isAdmin = false;
+  try{ isAdmin = (await db.ref('admins/' + user.uid).once('value')).val() === true; } catch(e){}
+  if(!isAdmin){
+    const err = document.getElementById('loginErr');
+    err.innerHTML = `Bu hisob admin emas.<br><small>UID: ${esc(user.uid)}</small>`;
+    err.style.display = 'block';
+    await auth.signOut();
+    return;
+  }
+  document.getElementById('whoami').textContent = user.email;
+  document.getElementById('avatarLetter').textContent = (user.email || 'A')[0].toUpperCase();
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+  startListeners();
+  switchTab(currentTab || 'dashboard');
+});
+function showLogin(){
+  document.getElementById('app').style.display = 'none';
+  document.getElementById('loginScreen').style.display = 'flex';
+}
+
+/* ---------------- Real vaqtdagi ma'lumotlar ---------------- */
+function listen(path, cb){
+  const ref = db.ref(path);
+  const fn = snap => cb(snap.val() || {});
+  ref.on('value', fn, e => showToast("Yuklashda xatolik: " + path));
+  listeners.push(()=>ref.off('value', fn));
+}
+function stopListeners(){ listeners.forEach(f=>f()); listeners = []; initialOrdersLoaded = false; }
+function startListeners(){
+  listen('orders', v=>{
+    const prevKeys = new Set(Object.keys(ordersCache));
+    // Sinov xabari uchun yaratilgan vaqtinchalik buyurtmalar hisobga olinmaydi
+    ordersCache = Object.fromEntries(Object.entries(v || {}).filter(([, o]) => !(o && o.test)));
+    v = ordersCache;
+    if(initialOrdersLoaded){
+      const fresh = Object.keys(v).filter(k=>!prevKeys.has(k) && !(v[k] && v[k].test));
+      if(fresh.length){ notifyNewOrder(fresh.length); browserNotify(fresh.length, v[fresh[0]]); }
+    }
+    initialOrdersLoaded = true;
+    updateNewCount(); renderOrders(); renderDashboard(); renderClients();
+  });
+  listen('stock', v=>{ stockCache = v; renderProducts(); renderDashboard(); });
+  listen('overrides', v=>{ overridesCache = v; renderProducts(); renderDashboard(); });
+  listen('custom_products', v=>{ customCache = v; renderProducts(); renderDashboard(); });
+  listen('content', v=>{ contentCache = v; renderContent(); renderNotifyCard(); });
+  listen('users', v=>{ usersCache = v; renderDashboard(); document.getElementById('subsCount').textContent = Object.keys(v).length; });
+}
+function notifyNewOrder(n){
+  showToast(`🔔 ${n} ta yangi buyurtma!`);
+  try{
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.connect(g); g.connect(ctx.destination); o.frequency.value = 880; g.gain.value = 0.15;
+    o.start(); o.stop(ctx.currentTime + 0.25);
+  }catch(e){}
+}
+/* ---------------- Kontent: bannerlar, hikoyalar, videolar, brendlar ---------------- */
+let contentCache = {};
+const THEME_OPTS = [['teal',"Yashil"],['amber',"To'q sariq"],['blue',"Ko'k"],['purple',"Binafsha"],['coral',"Qizg'ish"],['ink',"Qora"]];
+const CONTENT_DEFS = {
+  banners: { title: "Bosh sahifa bannerlari", hint: "Birorta banner qo'shilmasa, do'konda tayyor bezakli bannerlar ko'rinadi. Rasm tavsiya: 1200×520 px.", fields: [
+    ['title','Sarlavha *','text'], ['kick','Ustki kichik yozuv','text'], ['sub','Qo\'shimcha matn','text'], ['cta','Tugma matni','text'],
+    ['image','Rasm havolasi (https://...)','url'], ['theme','Rang (rasm bo\'lmasa)','theme'], ['link','Bosilganda ochiladi','link'], ['order','Tartib raqami','number'] ] },
+  stories: { title: "Hikoyalar (stories)", hint: "Bosh sahifadagi dumaloq hikoyalar. Toifalar va chegirmalar uchun hikoyalar avtomatik yaratiladi, bu yerga qo'shganlaringiz ulardan oldin chiqadi. Video: .mp4 havola yoki YouTube.", fields: [
+    ['title','Nomi (doira ostida) *','text'], ['cover','Doira rasmi','url'], ['image','Hikoya rasmi (9:16)','url'], ['video','Video havolasi (.mp4 yoki YouTube)','url'],
+    ['text','Hikoya matni','text'], ['sub','Qo\'shimcha matn','text'], ['cta','Tugma matni','text'], ['link','Tugma ochadigan joy','link'], ['theme','Rang','theme'], ['order','Tartib raqami','number'] ] },
+  videos: { title: "Video sharhlar", hint: "Vertikal videolar. .mp4 havola, YouTube (shorts ham) yoki Telegram kanal posti (https://t.me/kanal/123).", fields: [
+    ['title','Sarlavha *','text'], ['video','Video havolasi *','url'], ['poster','Muqova rasmi','url'], ['link','Video ostidagi tugma','link'], ['cta','Tugma matni','text'], ['order','Tartib raqami','number'] ] },
+  brands: { title: "Brendlar", hint: "Mahsulotga \"Brend\" yozilsa, brend avtomatik chiqadi. Bu yerda logotip qo'shishingiz mumkin. Logotip: shaffof fonli PNG.", fields: [
+    ['name','Brend nomi *','text'], ['logo','Logotip havolasi','url'], ['order','Tartib raqami','number'] ] }
+};
+function linkOptions(sel){
+  const opts = [['',"— Hech qayer —"],['deals','Chegirmalar'],['catalog','Katalog'],
+    ...CATEGORIES.map(c=>['cat:' + c.id, 'Toifa: ' + c.name]), ['product','Mahsulot (ID)'], ['url','Havola (https://...)']];
+  let base = sel || '', extra = '';
+  if(/^product:/.test(base)){ extra = base.slice(8); base = 'product'; }
+  else if(/^https:/.test(base)){ extra = base; base = 'url'; }
+  return { html: opts.map(([v,l])=>`<option value="${esc(v)}" ${v===base?'selected':''}>${esc(l)}</option>`).join(''), extra };
+}
+function fieldHtml(sec, key, [name, label, type], val){
+  const id = `cf-${sec}-${key}-${name}`;
+  if(type === 'theme') return `<div class="field"><label>${label}</label><select id="${id}">${THEME_OPTS.map(([v,l])=>`<option value="${v}" ${v===(val||'')?'selected':''}>${l}</option>`).join('')}</select></div>`;
+  if(type === 'link'){ const o = linkOptions(val); return `<div class="field wide"><label>${label}</label><div style="display:flex;gap:6px"><select id="${id}" style="flex:1">${o.html}</select><input id="${id}-x" placeholder="ID yoki https://..." value="${esc(o.extra)}" style="flex:1"></div></div>`; }
+  return `<div class="field ${type==='url' || name==='title' ? 'wide' : ''}"><label>${label}</label><input id="${id}" type="${type==='number'?'number':'text'}" value="${esc(val ?? '')}" maxlength="500"></div>`;
+}
+function readFields(sec, key){
+  const out = {};
+  for(const [name, label, type] of CONTENT_DEFS[sec].fields){
+    const id = `cf-${sec}-${key}-${name}`;
+    let v = (document.getElementById(id) || {}).value;
+    v = typeof v === 'string' ? v.trim() : v;
+    if(type === 'link'){
+      const x = (document.getElementById(id + '-x').value || '').trim();
+      if(v === 'product') v = x ? 'product:' + parseInt(x) : '';
+      else if(v === 'url'){ if(x && !/^https:\/\/[^\s"'<>]+$/.test(x)) throw new Error("Havola https:// bilan boshlanishi kerak"); v = x; }
+    }
+    if(type === 'url' && v && !/^https:\/\/[^\s"'<>]+$/.test(v)) throw new Error(`"${label}" https:// bilan boshlanishi kerak`);
+    if(type === 'number') v = v === '' ? null : Number(v);
+    if(label.endsWith('*') && !v) throw new Error(`"${label.replace(' *','')}" maydonini to'ldiring`);
+    out[name] = v === '' ? null : v;
+  }
+  return out;
+}
+function renderContent(){
+  const wrap = document.getElementById('contentPanel'); if(!wrap) return;
+  if(wrap.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  wrap.innerHTML = Object.entries(CONTENT_DEFS).map(([sec, def])=>{
+    const items = Object.entries(contentCache[sec] || {}).sort((a,b)=>(a[1].order ?? 999)-(b[1].order ?? 999));
+    return `<div class="broadcast-card" style="margin-bottom:16px">
+      <div class="section-title" style="margin-top:0">${def.title} <span style="color:var(--ink-soft);font-weight:500;font-size:13px">(${items.length})</span></div>
+      <div style="font-size:12.5px;color:var(--ink-soft);margin:-6px 0 12px">${def.hint}</div>
+      ${items.map(([key, it])=>`
+        <div class="prod-card ${it.hidden ? 'is-hidden' : ''}" style="box-shadow:none">
+          <div class="prod-top"><div><div class="prod-name">${esc(it.title || it.name || '—')} ${it.hidden ? '<span class="badge-s badge-hidden">Yashirilgan</span>' : ''}</div>
+            <div class="prod-cat">${esc(it.link || it.video || it.image || it.logo || '')}</div></div>
+            ${(it.image || it.cover || it.poster || it.logo) ? `<img src="${esc(it.image || it.cover || it.poster || it.logo)}" alt="" style="width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--line)">` : ''}</div>
+          <details><summary style="cursor:pointer;font-size:12.5px;color:var(--teal);font-weight:600">Tahrirlash</summary>
+            <div class="prod-fields" style="margin-top:10px">${def.fields.map(f=>fieldHtml(sec, key, f, it[f[0]])).join('')}</div>
+            <div class="prod-actions"><button class="prod-save" onclick="saveContent('${sec}','${key}')">Saqlash</button></div>
+          </details>
+          <div class="prod-actions">
+            <button class="prod-del" style="background:var(--teal-wash);color:var(--teal)" onclick="toggleContent('${sec}','${key}')">${it.hidden ? "Ko'rsatish" : 'Yashirish'}</button>
+            <button class="prod-del" onclick="deleteContent('${sec}','${key}')">O'chirish</button>
+          </div>
+        </div>`).join('')}
+      <details ${items.length ? '' : 'open'}><summary style="cursor:pointer;font-size:13.5px;color:var(--teal);font-weight:700;margin:6px 0">+ Yangi qo'shish</summary>
+        <div class="prod-fields" style="margin-top:10px">${def.fields.map(f=>fieldHtml(sec, 'new', f, f[2]==='theme' ? 'teal' : '')).join('')}</div>
+        <div class="prod-actions"><button class="prod-save" onclick="saveContent('${sec}','new')">Qo'shish</button></div>
+      </details>
+    </div>`;
+  }).join('');
+}
+async function saveContent(sec, key){
+  let data;
+  try{ data = readFields(sec, key); } catch(e){ return showToast(e.message); }
+  try{
+    document.activeElement && document.activeElement.blur();
+    if(key === 'new'){ await db.ref('content/' + sec).push(data); showToast("Qo'shildi ✅"); }
+    else { await db.ref(`content/${sec}/${key}`).update(data); showToast("Saqlandi ✅"); }
+  } catch(e){ showToast("Xatolik: " + (e.message || e)); }
+}
+async function toggleContent(sec, key){
+  const it = (contentCache[sec] || {})[key] || {};
+  try{ await db.ref(`content/${sec}/${key}/hidden`).set(it.hidden ? null : true); } catch(e){ showToast("Xatolik: " + (e.message||e)); }
+}
+async function deleteContent(sec, key){
+  if(!confirm("O'chirilsinmi?")) return;
+  try{ await db.ref(`content/${sec}/${key}`).remove(); showToast("O'chirildi"); } catch(e){ showToast("Xatolik: " + (e.message||e)); }
+}
+
+/* ---------------- Mahsulotlar ro'yxati (katalog + o'zgartirishlar) ---------------- */
+function allProducts(){
+  const custom = Object.values(customCache).filter(p=>p && p.id).map(p=>({ ...p, id:Number(p.id), cat: normalizeCat(p.cat), custom:true }));
+  return [...PRODUCTS, ...custom].map(p=>{
+    const ov = overridesCache[p.id] || {};
+    const basePrice = Number(ov.price ?? p.price) || 0;
+    const discount = Number(ov.discount) || 0;
+    return {
+      ...p,
+      name: ov.name || p.name,
+      desc: ov.desc ?? p.desc ?? '',
+      image: ov.image || p.image || '',
+      brand: ov.brand ?? p.brand ?? '',
+      cat: normalizeCat(ov.cat || p.cat),
+      subcat: ov.subcat ?? p.subcat ?? '',
+      basePrice, discount,
+      finalPrice: Math.round(basePrice * (100 - discount) / 100),
+      hidden: !!ov.hidden,
+      featured: !!ov.featured,
+      soon: ov.soon !== undefined ? !!ov.soon : !!p.soon,
+      stock: typeof stockCache[p.id] === 'number' ? stockCache[p.id] : null
+    };
+  });
+}
+function productName(id){
+  const p = allProducts().find(p=>String(p.id)===String(id));
+  return p ? p.name : `Mahsulot #${id}`;
+}
+
+/* ---------------- Buyurtmalar ---------------- */
+// Eski (oldingi versiya) buyurtmalarini ham yangi ko'rinishga keltiradi
+function normalizeOrder(o){
+  o = o || {};
+  const legacy = !o.customer;
+  const customer = o.customer || { name: o.name, phone: o.phone, address: o.address };
+  let items;
+  if(Array.isArray(o.items)) items = o.items;
+  else if(o.items && typeof o.items === 'object') items = Object.values(o.items);
+  else if(o.purchased) items = Object.entries(o.purchased).map(([id,qty])=>({ id:Number(id), name: productName(id), qty:Number(qty), price:null }));
+  else if(typeof o.items === 'string') items = [{ name:o.items, qty:1, price:null }];
+  else items = [];
+  const status = String(o.status || 'yangi').toLowerCase();
+  const deliveryRaw = o.delivery || '';
+  const paymentRaw = o.payment || '';
+  return {
+    createdAt: o.createdAt || (o.date ? Date.parse(o.date) : 0),
+    customer: customer || {},
+    items,
+    total: Number(o.total) || 0,
+    status: STATUS_LABELS[status] ? status : 'yangi',
+    delivery: deliveryRaw === 'delivery' || deliveryRaw === 'Yetkazib berish' ? 'Yetkazib berish' : (deliveryRaw ? "O'zi olib ketadi" : ''),
+    payment: paymentRaw === 'card' || paymentRaw === 'Karta orqali' ? 'Karta' : (paymentRaw ? 'Naqd' : ''),
+    // Eski versiyada ombor buyurtma paytida kamaytirilgan edi
+    stockApplied: o.stockApplied !== undefined ? !!o.stockApplied : legacy,
+    tgUser: o.tgUser || null
+  };
+}
+const COUNTS_STOCK = s => s === 'jarayonda' || s === 'yetkazildi';
+async function setOrderStatus(key, status){
+  const o = normalizeOrder(ordersCache[key]);
+  if(o.status === status) return;
+  const mustApply = !o.stockApplied && COUNTS_STOCK(status);
+  const mustRestore = o.stockApplied && !COUNTS_STOCK(status);
+  if(status === 'bekor' && !confirm("Buyurtmani bekor qilasizmi?")) return;
+  try{
+    if(mustApply || mustRestore){
+      const sign = mustApply ? -1 : 1;
+      await Promise.all(o.items.filter(i=>i.id != null).map(i=>
+        // Qoldiq belgilanmagan (cheklanmagan) mahsulotga tegilmaydi
+        db.ref('stock/' + i.id).transaction(cur => cur == null ? cur : Math.max(0, cur + sign * (Number(i.qty)||0)))
+      ));
+    }
+    const upd = { status };
+    if(mustApply) upd.stockApplied = true;
+    if(mustRestore) upd.stockApplied = false;
+    await db.ref('orders/' + key).update(upd);
+    showToast(`Holat: ${STATUS_LABELS[status]}` + (mustApply ? " · ombordan chiqarildi" : mustRestore ? " · omborga qaytarildi" : ""));
+  } catch(e){
+    showToast("Saqlab bo'lmadi: " + (e.message || e));
+  }
+}
+
+/* ---------------- Bosh sahifa ---------------- */
+/* ---------------- Mahsulotlar ---------------- */
+function catOptions(selected){
+  return CATEGORY_GROUPS.map(g=>`<optgroup label="${esc(g.name)}">` +
+    CATEGORIES.filter(c=>c.group===g.id).map(c=>`<option value="${c.id}" ${c.id===selected?'selected':''}>${esc(c.name)}</option>`).join('') +
+    `</optgroup>`).join('');
+}
+function subcatOptions(cat, selected){
+  const list = SUBCATS[cat] || [];
+  const extra = selected && !list.includes(selected) ? [selected] : [];
+  return `<option value="">${list.length ? "— Bo'lim tanlang —" : "— Ichki bo'lim yo'q —"}</option>` +
+    [...list, ...extra].map(sc=>`<option ${sc===selected?'selected':''}>${esc(sc)}</option>`).join('');
+}
+function initProductFilters(){
+  document.getElementById('prodCatFilter').innerHTML = `<option value="all">Barcha toifalar</option>` + catOptions();
+}
+let prodLimit = 40;
+async function saveProduct(id){
+  const val = k => document.getElementById(`${k}-${id}`).value;
+  const base = BASE_BY_ID.get(String(id));
+  const isCustom = !base;
+  const name = val('name').trim();
+  const desc = val('desc').trim();
+  const brand = val('brand').trim();
+  const price = Math.max(0, parseInt(val('price')) || 0);
+  const discount = Math.min(90, Math.max(0, parseInt(val('discount')) || 0));
+  const stockRaw = val('stock').trim();
+  const stock = stockRaw === '' ? null : Math.max(0, parseInt(stockRaw) || 0);
+  const soon = document.getElementById(`soon-${id}`).checked;
+  const cat = val('cat');
+  const subcat = val('subcat');
+  if(!subcat && (SUBCATS[cat]||[]).length) return showToast("Bo'limni tanlang");
+  const featured = document.getElementById(`featured-${id}`).checked;
+  if(!name) return showToast("Nomi bo'sh bo'lmasin");
+  if(!soon && !price) return showToast("Sotuvdagi mahsulot narxi 0 bo'lmasin");
+
+  const ov = overridesCache[id] || {};
+  const upd = {};
+  const im = resolveImage('p' + id, ov.image || (customCache[id] || {}).image || '', upd);
+  if(im.error) return showToast(im.error);
+  const image = im.value;
+  upd[`overrides/${id}`] = {
+    // Asosiy katalogdagidan farq qilsagina saqlanadi
+    name: (!isCustom && name !== base.name) ? name : null,
+    desc: (!isCustom && desc !== (base.desc||'')) ? desc : null,
+    price, discount,
+    soon: (!isCustom && soon === !!base.soon) ? null : soon,
+    cat: (!isCustom && cat !== base.cat) ? cat : null,
+    subcat: (!isCustom && subcat !== base.subcat) ? subcat : null,
+    featured: featured || null,
+    hidden: ov.hidden || null,
+    image: image || null,
+    brand: brand || null
+  };
+  if(isCustom){
+    upd[`custom_products/${id}/name`] = name;
+    upd[`custom_products/${id}/desc`] = desc;
+    upd[`custom_products/${id}/price`] = price;
+    upd[`custom_products/${id}/cat`] = cat;
+    upd[`custom_products/${id}/subcat`] = subcat;
+    upd[`overrides/${id}`].soon = soon || null;
+    upd[`custom_products/${id}/image`] = image || null;
+  }
+  upd[`stock/${id}`] = stock;
+  try{
+    document.activeElement && document.activeElement.blur();
+    await db.ref().update(upd);
+    delete pendingImg['p' + id];
+    showToast("Saqlandi ✅");
+    return true;
+  } catch(e){ showToast("Saqlab bo'lmadi: " + (e.message||e)); return false; }
+}
+
+async function setHidden(id, hidden){
+  try{
+    await db.ref(`overrides/${id}/hidden`).set(hidden || null);
+    showToast(hidden ? "Do'kondan yashirildi" : "Do'konga qaytarildi");
+  } catch(e){ showToast("Xatolik: " + (e.message||e)); }
+}
+async function deleteProduct(id){
+  const isCustom = !BASE_BY_ID.has(String(id));
+  if(!isCustom) return setHidden(id, true);
+  if(!confirm("Haqiqatan ham ushbu mahsulotni o'chirmoqchimisiz?")) return;
+  try{
+    const upd = { [`custom_products/${id}`]: null, [`overrides/${id}`]: null, [`stock/${id}`]: null };
+    [(overridesCache[id] || {}).image, (customCache[id] || {}).image].forEach(v => { if(isDbImg(v)) upd[`images/${v.slice(4)}`] = null; });
+    await db.ref().update(upd);
+    showToast("O'chirildi");
+  } catch(e){ showToast("Xatolik: " + (e.message||e)); }
+}
+
+function openAddProductModal(){
+  const slot = document.getElementById('newImgSlot'); if(slot && !slot.innerHTML) slot.innerHTML = imageFieldHtml('new', '');
+  document.getElementById('newProdCat').innerHTML = catOptions();
+  fillSubcats();
+  document.getElementById('addProductModal').style.display = 'flex';
+}
+function fillSubcats(){
+  const cat = document.getElementById('newProdCat').value;
+  document.getElementById('newProdSubcat').innerHTML = subcatOptions(cat);
+}
+function closeAddProductModal(){ document.getElementById('addProductModal').style.display = 'none'; }
+
+async function saveNewProduct(){
+  const name = document.getElementById('newProdName').value.trim();
+  const cat = document.getElementById('newProdCat').value;
+  const subcat = document.getElementById('newProdSubcat').value;
+  const price = parseInt(document.getElementById('newProdPrice').value) || 0;
+  const stockRaw = document.getElementById('newProdStock').value.trim();
+  const desc = document.getElementById('newProdDesc').value.trim();
+  if(!name || price <= 0) return showToast("Nomi va narxini kiriting");
+  if(!subcat && (SUBCATS[cat]||[]).length) return showToast("Bo'limni tanlang");
+
+  const id = Date.now();
+  const upd = {};
+  const im = resolveImage('new', '', upd);
+  if(im.error) return showToast(im.error);
+  const image = im.value;
+  upd[`custom_products/${id}`] = { id, name, cat, subcat, price, desc, ...(image ? { image } : {}) };
+  if(stockRaw !== '') upd[`stock/${id}`] = Math.max(0, parseInt(stockRaw) || 0);
+  try{
+    await db.ref().update(upd);
+    ['newProdName','newProdPrice','newProdStock','newProdDesc'].forEach(i=>document.getElementById(i).value='');
+    clearImage('new');
+    closeAddProductModal();
+    showToast("Mahsulot qo'shildi ✅");
+  } catch(e){ showToast("Xatolik: " + (e.message||e)); }
+}
+
+/* ---------------- Bot xabarlari ---------------- */
+async function sendBroadcast(){
+  const text = document.getElementById('broadcastText').value.trim();
+  const photo = document.getElementById('broadcastImg').value.trim();
+  const btnText = document.getElementById('broadcastBtnText').value.trim();
+  const btnUrl = document.getElementById('broadcastBtnUrl').value.trim();
+  const result = document.getElementById('broadcastResult');
+
+  if(!text) return showToast("Xabar matnini kiriting!");
+  if(photo && text.length > 1024) return showToast("Rasmli xabar matni 1024 belgidan oshmasin");
+  if((btnText || btnUrl) && !(btnText && /^https:\/\//.test(btnUrl))) return showToast("Tugma uchun matn va https:// havola kerak");
+  const ids = Object.keys(usersCache);
+  if(!ids.length) return showToast("Mijozlar ro'yxati bo'sh.");
+  if(!confirm(`Xabar ${ids.length} ta mijozga yuboriladi. Tasdiqlaysizmi?`)) return;
+
+  // Bot tokeni faqat adminlar o'qiy oladigan config/botToken da saqlanadi
+  let token;
+  try{ token = (await db.ref('config/botToken').once('value')).val(); } catch(e){}
+  if(!token) return showToast("Bazada config/botToken topilmadi (qo'llanmani ko'ring)");
+
+  const btn = document.getElementById('broadcastBtn');
+  btn.disabled = true;
+  let sent = 0, failed = 0, blocked = [];
+  for(let i = 0; i < ids.length; i++){
+    const id = ids[i];
+    btn.textContent = `Yuborilmoqda... ${i+1}/${ids.length}`;
+    const payload = { chat_id: id };
+    let endpoint = 'sendMessage';
+    if(photo){ endpoint = 'sendPhoto'; payload.photo = photo; payload.caption = text; }
+    else { payload.text = text; }
+    if(btnText && btnUrl) payload.reply_markup = { inline_keyboard: [[{ text: btnText, url: btnUrl }]] };
+    try{
+      let res = await fetch(`https://api.telegram.org/bot${token}/${endpoint}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+      });
+      let data = await res.json();
+      if(!data.ok && data.error_code === 429){
+        // Telegram cheklovi: aytilgan vaqt kutib, qayta urinamiz
+        await new Promise(r=>setTimeout(r, ((data.parameters && data.parameters.retry_after) || 2) * 1000));
+        res = await fetch(`https://api.telegram.org/bot${token}/${endpoint}`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+        });
+        data = await res.json();
+      }
+      if(data.ok) sent++;
+      else { failed++; if(data.error_code === 403) blocked.push(id); }
+    } catch(e){ failed++; }
+    await new Promise(r=>setTimeout(r, 50)); // ~20 xabar/soniya
+  }
+  token = null;
+  // Botni bloklaganlarni ro'yxatdan olib tashlaymiz
+  if(blocked.length){
+    const upd = {}; blocked.forEach(id=>upd[`users/${id}`] = null);
+    db.ref().update(upd).catch(()=>{});
+  }
+  btn.disabled = false; btn.textContent = "Hammaga yuborish";
+  result.innerHTML = `<b style="color:var(--green)">✅ ${sent} ta mijozga yuborildi.</b>` +
+    (failed ? `<br><span style="color:var(--brick)">${failed} ta yuborilmadi${blocked.length ? ` (${blocked.length} tasi botni bloklagan — ro'yxatdan olindi)` : ''}.</span>` : '');
+}
+
+initProductFilters();
+
+
+/* =====================================================================
+   YANGI INTERFEYS: menyu, bosh sahifa, buyurtmalar, mahsulotlar
+   ===================================================================== */
+const IC = {
+  dash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>',
+  orders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>',
+  products: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v9l9 5 9-5V8"/><path d="M12 13v9"/></svg>',
+  content: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>',
+  broadcast: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>',
+  money: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>',
+  cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.3 3.1-6 7-6s7 2.7 7 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M22 20c0-2.6-1.9-4.8-4.5-5.6"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  chev: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
+  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
+  camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>',
+  star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg>',
+  download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>',
+  excel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>',
+  print: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>',
+  store: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M9 20v-6h6v6"/></svg>',
+};
+const TABS = [
+  ['dashboard', 'Bosh sahifa', IC.dash, ''],
+  ['orders', 'Buyurtmalar', IC.orders, 'Barcha buyurtmalar va ularning holati', 'Buyurtma'],
+  ['clients', 'Mijozlar', IC.users, 'Kim qancha xarid qilgan, doimiy mijozlar', 'Mijozlar'],
+  ['products', 'Mahsulotlar', IC.products, 'Narx, qoldiq, rasm va chegirmalar', 'Mahsulot'],
+  ['content', 'Kontent', IC.content, 'Bannerlar, hikoyalar, videolar, brendlar'],
+  ['broadcast', 'Bot va xabarnoma', IC.broadcast, 'Mijozlarga xabar va buyurtma bildirishnomasi', 'Bot'],
+];
+let currentTab = 'dashboard';
+function buildNav(){
+  const n = Object.values(ordersCache).map(normalizeOrder).filter(o=>o.status==='yangi').length;
+  const btn = ([id, label, icon]) => `<button class="${id===currentTab?'active':''}" onclick="switchTab('${id}')">${icon}<span>${label}</span>${id==='orders' && n ? `<span class="count">${n}</span>` : ''}</button>`;
+  document.getElementById('sideNav').innerHTML = TABS.map(btn).join('');
+  document.getElementById('mobNav').innerHTML = TABS.map(([id, label, icon, , short]) => btn([id, short || label.split(' ')[0], icon])).join('');
+}
+function switchTab(name){
+  currentTab = name;
+  document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active', p.id==='panel-'+name));
+  const t = TABS.find(t=>t[0]===name);
+  document.getElementById('pageTitle').textContent = t[1];
+  const now = new Date();
+  document.getElementById('pageSub').textContent = name === 'dashboard'
+    ? `${UZ_DAYS[now.getDay()]}, ${now.getDate()}-${UZ_MONTHS[now.getMonth()]}`
+    : t[3];
+  buildNav();
+  if(name === 'clients') renderClients();
+  if(name === 'broadcast') renderNotifyCard();
+  window.scrollTo(0, 0);
+}
+function updateNewCount(){
+  const n = Object.values(ordersCache).map(normalizeOrder).filter(o=>o.status==='yangi').length;
+  document.title = (n ? `(${n}) ` : '') + 'Boshqaruv paneli — Eshonguzar M34';
+  if(document.getElementById('sideNav')) buildNav();
+}
+const initials = s => String(s || '?').trim().split(/\s+/).filter(w => /^[\p{L}]/u.test(w)).slice(0,2).map(w=>w[0]).join('').toUpperCase() || '?';
+const AV_COLORS = [['#EEF3FF','#2563EB'],['#E8F7EE','#16A34A'],['#FFF4E0','#D97706'],['#F3EEFF','#7C3AED'],['#FDECEC','#DC2626'],['#E6F6FA','#0E7490']];
+const avColor = s => AV_COLORS[[...String(s||'')].reduce((a,c)=>a + c.charCodeAt(0), 0) % AV_COLORS.length];
+const shortId = k => String(k).slice(-6).toUpperCase();
+
+/* ---------------- Bosh sahifa ---------------- */
+let chartDays = 14;
+function setChartDays(d){ chartDays = d; renderDashboard(); }
+function dayKey(ts){ const d = new Date(ts); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; }
+function pctDiff(a, b){
+  if(!b) return a ? `<span class="df up">yangi</span>` : `<span class="df flat">o'zgarishsiz</span>`;
+  const p = Math.round((a - b) / b * 100);
+  return p === 0 ? `<span class="df flat">kechagidek</span>` : `<span class="df ${p > 0 ? 'up' : 'down'}">${p > 0 ? '▲' : '▼'} ${Math.abs(p)}% kechagiga nisbatan</span>`;
+}
+function renderDashboard(){
+  const wrap = document.getElementById('dashboardContent'); if(!wrap) return;
+  const list = Object.entries(ordersCache).map(([k, o]) => ({ key:k, ...normalizeOrder(o) }));
+  const active = list.filter(o => o.status !== 'bekor');
+  const now = new Date(); const todayK = dayKey(now); const yest = new Date(now); yest.setDate(now.getDate() - 1); const yestK = dayKey(yest);
+  const sum = arr => arr.reduce((s,o)=>s+o.total, 0);
+  const today = active.filter(o => dayKey(o.createdAt) === todayK), yday = active.filter(o => dayKey(o.createdAt) === yestK);
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+  const month = active.filter(o => o.createdAt >= monthStart);
+  const waiting = list.filter(o => o.status === 'yangi');
+  const clients = Object.keys(usersCache || {}).length;
+
+  // grafik
+  const days = [];
+  for(let i = chartDays - 1; i >= 0; i--){ const d = new Date(now); d.setDate(now.getDate() - i); days.push({ k: dayKey(d), d, v: 0, n: 0 }); }
+  const idx = Object.fromEntries(days.map((d,i)=>[d.k, i]));
+  active.forEach(o => { const i = idx[dayKey(o.createdAt)]; if(i !== undefined){ days[i].v += o.total; days[i].n++; } });
+  const max = Math.max(1, ...days.map(d=>d.v));
+  const W = 640, H = 200, pad = 46, bw = (W - pad) / days.length;
+  const fmtK = v => v >= 1e6 ? (v/1e6).toFixed(1).replace('.0','') + ' mln' : v >= 1e3 ? Math.round(v/1e3) + ' ming' : String(v);
+  const grid = [0, .5, 1].map(f => `<line x1="${pad}" x2="${W}" y1="${(H-24) - f*(H-44)}" y2="${(H-24) - f*(H-44)}" stroke="#EEF0F3"/><text x="${pad-6}" y="${(H-24) - f*(H-44) + 4}" text-anchor="end" font-size="10" fill="#9CA3AF">${fmtK(Math.round(max*f))}</text>`).join('');
+  const bars = days.map((d,i) => {
+    const h = d.v / max * (H - 44); const x = pad + i*bw + bw*0.18; const isT = d.k === todayK;
+    return `<g><title>${d.d.getDate()}-${UZ_MONTHS[d.d.getMonth()]}: ${formatSom(d.v)} · ${d.n} ta</title>
+      <rect x="${x}" y="${H-24-h}" width="${bw*0.64}" height="${Math.max(h, d.v ? 3 : 0)}" rx="5" fill="${isT ? '#2563EB' : '#BFD2FF'}"/>
+      ${(i % (chartDays > 14 ? 5 : 2) === 0 || isT) ? `<text x="${x + bw*0.32}" y="${H-6}" text-anchor="middle" font-size="10" fill="${isT ? '#2563EB' : '#9CA3AF'}" font-weight="${isT ? 800 : 600}">${isT ? 'Bugun' : d.d.getDate() + '.' + String(d.d.getMonth()+1).padStart(2,'0')}</text>` : ''}</g>`;
+  }).join('');
+  const periodSum = days.reduce((s,d)=>s+d.v, 0);
+
+  // top mahsulotlar
+  const qty = {};
+  active.forEach(o => o.items.forEach(it => { qty[it.name] = (qty[it.name] || 0) + (Number(it.qty) || 0); }));
+  const top = Object.entries(qty).sort((a,b)=>b[1]-a[1]).slice(0, 5); const topMax = top.length ? top[0][1] : 1;
+  const low = allProducts().filter(p=>!p.hidden && !p.soon && p.stock !== null && p.stock <= 3).sort((a,b)=>a.stock-b.stock).slice(0, 6);
+  const recent = [...list].sort((a,b)=>b.createdAt - a.createdAt).slice(0, 6);
+
+  const kpi = (ic, bg, fg, lb, vl, df) => `<div class="kpi"><div class="ic" style="background:${bg};color:${fg}">${ic}</div><div class="lb">${lb}</div><div class="vl">${vl}</div>${df}</div>`;
+  wrap.innerHTML = `
+    <div class="kpis">
+      ${kpi(IC.money, '#EEF3FF', '#2563EB', 'Bugungi tushum', formatSom(sum(today)), pctDiff(sum(today), sum(yday)))}
+      ${kpi(IC.orders, '#E8F7EE', '#16A34A', 'Bugungi buyurtmalar', today.length + ' ta', pctDiff(today.length, yday.length))}
+      ${kpi(IC.cal, '#F3EEFF', '#7C3AED', 'Shu oy tushumi', formatSom(sum(month)), `<span class="df flat">${month.length} ta buyurtma</span>`)}
+      ${kpi(IC.clock, waiting.length ? '#FFF4E0' : '#F5F6F8', waiting.length ? '#D97706' : '#9CA3AF', 'Javob kutayotgan', waiting.length + ' ta', waiting.length ? `<span class="df" style="color:var(--amber);cursor:pointer" onclick="orderFilter='yangi';switchTab('orders');renderOrders()">Ko'rish →</span>` : `<span class="df up">Hammasi ko'rilgan</span>`)}
+    </div>
+    <div class="dash-grid">
+      <div class="dash-col">
+        <div class="card">
+          <div class="card-h"><div><h3>Savdo</h3><div style="font-size:13px;color:var(--ink-3);font-weight:600;margin-top:2px">${formatSom(periodSum)} · oxirgi ${chartDays} kun</div></div>
+            <div class="seg"><button class="${chartDays===7?'on':''}" onclick="setChartDays(7)">7 kun</button><button class="${chartDays===14?'on':''}" onclick="setChartDays(14)">14 kun</button><button class="${chartDays===30?'on':''}" onclick="setChartDays(30)">30 kun</button></div></div>
+          <svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Kunlik savdo grafigi">${grid}${bars}</svg>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>So'nggi buyurtmalar</h3><button class="link" onclick="switchTab('orders')">Barchasi →</button></div>
+          ${recent.length ? recent.map(o => { const [bg, fg] = avColor(o.customer.name); return `
+            <div class="mini-row" style="cursor:pointer" onclick="openOrder('${o.key}')">
+              <div class="avatar" style="background:${bg};color:${fg}">${esc(initials(o.customer.name))}</div>
+              <div class="t"><b>${esc(o.customer.name || "Noma'lum")}</b><small>№ ${shortId(o.key)} · ${fmtTime(o.createdAt)}</small></div>
+              <span class="pill st-${o.status}">${STATUS_LABELS[o.status]}</span>
+              <div class="v" style="min-width:110px;text-align:right">${formatSom(o.total)}</div>
+            </div>`; }).join('') : `<div class="empty">Hozircha buyurtma yo'q</div>`}
+        </div>
+      </div>
+      <div class="dash-col">
+        <div class="card">
+          <div class="card-h"><h3>Tezkor amallar</h3></div>
+          <div class="quick">
+            <button onclick="switchTab('products');openAddProductModal()"><span class="qi">${IC.plus}</span>Yangi mahsulot</button>
+            <button onclick="switchTab('broadcast')"><span class="qi">${IC.broadcast}</span>Xabar yuborish</button>
+            <button onclick="switchTab('content')"><span class="qi">${IC.content}</span>Banner qo'shish</button>
+            <button onclick="openReport()"><span class="qi">${IC.excel}</span>Excel hisobot</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line);font-size:13.5px;font-weight:700;color:var(--ink-2)"><span class="qi" style="width:34px;height:34px;border-radius:10px;background:var(--bg);display:flex;align-items:center;justify-content:center">${IC.users.replace('<svg','<svg width="18" height="18"')}</span>Botdagi mijozlar: <b style="color:var(--ink);margin-left:auto">${clients}</b></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>Eng ko'p sotilgan</h3></div>
+          ${top.length ? top.map(([name, q], i) => `<div style="padding:8px 0"><div style="display:flex;justify-content:space-between;gap:10px;font-size:13.5px;font-weight:700"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${i+1}. ${esc(name)}</span><span style="color:var(--ink-3);white-space:nowrap">${q} dona</span></div><div class="bar"><i style="width:${Math.max(6, q/topMax*100)}%"></i></div></div>`).join('') : `<div class="empty">Ma'lumot yo'q</div>`}
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>Kam qolgan</h3><button class="link" onclick="switchTab('products');document.getElementById('prodStateFilter').value='low';renderProducts()">Barchasi →</button></div>
+          ${low.length ? low.map(p => `<div class="mini-row" style="cursor:pointer" onclick="switchTab('products');openProductEditor(${p.id})">${thumbHtml(p)}<div class="t"><b>${esc(p.name)}</b><small>${esc(catName(p.cat))}</small></div><span class="tag ${p.stock === 0 ? 'low' : 'soon'}">${p.stock === 0 ? 'Tugagan' : p.stock + ' ta'}</span></div>`).join('') : `<div class="empty" style="padding:20px">Hammasi yetarli 👍</div>`}
+        </div>
+      </div>
+    </div>`;
+}
+
+/* ---------------- Buyurtmalar ---------------- */
+let orderFilter = 'all';
+const openOrders = new Set();
+function setOrderFilter(f){ orderFilter = f; renderOrders(); }
+function toggleOrder(k){ openOrders.has(k) ? openOrders.delete(k) : openOrders.add(k); renderOrders(); }
+function openOrder(k){ openOrders.add(k); orderFilter = 'all'; document.getElementById('orderSearch').value = ''; switchTab('orders'); renderOrders(); setTimeout(()=>{ const el = document.getElementById('o-' + k); el && el.scrollIntoView({ block:'center', behavior:'smooth' }); }, 60); }
+function renderOrders(){
+  const wrap = document.getElementById('ordersList'); if(!wrap) return;
+  const search = (document.getElementById('orderSearch').value || '').toLowerCase().trim();
+  const all = Object.entries(ordersCache).filter(([, raw]) => !(raw && raw.test)).map(([key, raw]) => ({ key, o: normalizeOrder(raw) })).sort((a,b)=>b.o.createdAt - a.o.createdAt);
+  const counts = { all: all.length }; Object.keys(STATUS_LABELS).forEach(s => counts[s] = all.filter(x=>x.o.status===s).length);
+  document.getElementById('orderChips').innerHTML = [['all','Hammasi'], ...Object.entries(STATUS_LABELS)].map(([k, l]) =>
+    `<button class="chip ${orderFilter===k?'on':''}" onclick="setOrderFilter('${k}')">${l}<span class="n">${counts[k] || 0}</span></button>`).join('');
+  const list = all.filter(({key, o}) => {
+    const s = search.replace(/\s/g,'');
+    const match = !search || (o.customer.name||'').toLowerCase().includes(search) || (o.customer.phone||'').replace(/\s/g,'').includes(s) || shortId(key).toLowerCase().includes(search);
+    return match && (orderFilter === 'all' || o.status === orderFilter);
+  });
+  if(!list.length){ wrap.innerHTML = `<div class="card empty">Buyurtmalar topilmadi</div>`; return; }
+  wrap.innerHTML = `<div class="olist">${list.slice(0, 200).map(({key, o}) => {
+    const c = o.customer; const [bg, fg] = avColor(c.name); const open = openOrders.has(key);
+    const phone = String(c.phone||'').replace(/[^\d+]/g,'');
+    const count = o.items.reduce((s,i)=>s + (Number(i.qty)||0), 0);
+    const loc = c.location ? `<a href="https://maps.google.com/?q=${Number(c.location.lat)},${Number(c.location.lng)}" target="_blank" rel="noopener">Xaritada ochish →</a>` : '';
+    return `<div class="orow ${open ? 'open' : ''}" id="o-${key}">
+      <div class="orow-h" onclick="toggleOrder('${key}')">
+        <div class="avatar" style="background:${bg};color:${fg}">${esc(initials(c.name))}</div>
+        <div class="nm"><b>${esc(c.name || "Noma'lum")}</b><small>№ ${shortId(key)} · ${fmtTime(o.createdAt)}</small></div>
+        <div class="mt">${o.delivery || '—'}<small>${count} ta mahsulot · ${o.payment || ''}</small></div>
+        <div class="sum">${formatSom(o.total)}</div>
+        <span class="pill st-${o.status}">${STATUS_LABELS[o.status]}</span>
+        <span class="chev">${IC.chev}</span>
+      </div>
+      <div class="orow-b">
+        <div class="ob-grid">
+          <div class="ob-sec"><h4>Mijoz</h4><div class="ob-info">
+            <div>📞 ${phone ? `<a href="tel:${esc(phone)}">${esc(c.phone)}</a>` : '—'}</div>
+            ${o.tgUser && o.tgUser.username ? `<div>✈️ <a href="https://t.me/${encodeURIComponent(o.tgUser.username)}" target="_blank" rel="noopener">@${esc(o.tgUser.username)}</a></div>` : ''}
+            <div>📍 ${esc(c.address || "Manzil ko'rsatilmagan")}</div>${loc ? `<div>${loc}</div>` : ''}
+            <div>🚚 ${o.delivery || '—'} · 💳 ${o.payment || '—'}</div>
+            ${o.stockApplied ? `<div style="color:var(--green)">📦 Ombordan chiqarilgan</div>` : ''}
+          </div></div>
+          <div class="ob-sec"><h4>Mahsulotlar</h4><div class="ob-items">
+            ${o.items.map(i=>`<div><span>${esc(i.name)} × ${Number(i.qty)||0}</span><b>${i.price != null ? formatSom(i.price*i.qty) : ''}</b></div>`).join('')}
+          </div><div class="ob-total"><span>Jami</span><span>${formatSom(o.total)}</span></div></div>
+        </div>
+        <div class="ob-actions">${Object.keys(STATUS_LABELS).map(s => `<button class="${s===o.status ? 'cur pill st-' + s : ''}" onclick="setOrderStatus('${key}','${s}')">${STATUS_LABELS[s]}</button>`).join('')}
+          <span class="ob-print"><button onclick="printOrder('${key}','chek')">${IC.print}Chek</button><button onclick="printOrder('${key}','nakladnoy')">${IC.print}Nakladnoy</button></span></div>
+      </div>
+    </div>`;
+  }).join('')}</div>${list.length > 200 ? `<div class="empty">Oxirgi 200 ta ko'rsatildi</div>` : ''}`;
+}
+
+/* ---------------- Mahsulotlar ---------------- */
+function thumbHtml(p){
+  return `<div class="thumb">${p.image ? `<img ${imgAttr(p.image)} alt="" loading="lazy" onerror="this.remove()">` : esc(initials(p.name))}</div>`;
+}
+function setProdState(s){ document.getElementById('prodStateFilter').value = s; prodLimit = 40; renderProducts(); }
+function renderProducts(){
+  const wrap = document.getElementById('productsList'); if(!wrap) return;
+  const q = (document.getElementById('prodSearch').value || '').toLowerCase().trim();
+  const cat = document.getElementById('prodCatFilter').value;
+  const state = document.getElementById('prodStateFilter').value;
+  const base = allProducts().filter(p => (!q || p.name.toLowerCase().includes(q) || String(p.id).includes(q)) && (cat === 'all' || p.cat === cat));
+  const is = {
+    all: () => true, sale: p => !p.hidden && !p.soon, soon: p => p.soon && !p.hidden, hidden: p => p.hidden,
+    low: p => p.stock !== null && p.stock <= 3 && !p.hidden, sample: p => p.sample && !p.hidden
+  };
+  const labels = [['all','Hammasi'],['sale','Sotuvda'],['low','Kam qolgan'],['sample','Namunalar'],['soon','Tez orada'],['hidden','Yashirilgan']];
+  document.getElementById('prodChips').innerHTML = labels.map(([k,l]) => `<button class="chip ${state===k?'on':''}" onclick="setProdState('${k}')">${l}<span class="n">${base.filter(is[k]).length}</span></button>`).join('');
+  const list = base.filter(is[state]);
+  if(!list.length){ wrap.innerHTML = `<div class="card empty">Mahsulotlar topilmadi</div>`; return; }
+  const status = p => p.hidden ? `<span class="tag hid">Yashirilgan</span>` : p.soon ? `<span class="tag soon">Tez orada</span>` : p.stock === 0 ? `<span class="tag low">Tugagan</span>` : `<span class="tag sale">Sotuvda</span>`;
+  wrap.innerHTML = `<div class="tbl">
+    <div class="tr head"><div></div><div>Mahsulot</div><div>Narx</div><div class="sk-col">Qoldiq</div><div class="ct">Holat</div><div></div></div>
+    ${list.slice(0, prodLimit).map(p => `<div class="tr">
+      ${thumbHtml(p)}
+      <div class="pn"><b>${esc(p.name)}</b><small>${esc(catName(p.cat))}${p.subcat ? ' › ' + esc(p.subcat) : ''}${p.sample ? ' · <span style="color:var(--blue)">namuna</span>' : ''}</small></div>
+      <div class="pr">${formatSom(p.finalPrice)}${p.discount ? `<s>${formatSom(p.basePrice)} · −${p.discount}%</s>` : ''}</div>
+      <div class="sk sk-col">${p.stock === null ? '<span style="color:var(--ink-3)">∞</span>' : p.stock <= 3 ? `<span style="color:var(--red)">${p.stock} ta</span>` : p.stock + ' ta'}</div>
+      <div class="ct">${status(p)}</div>
+      <div class="ac" style="display:flex;justify-content:flex-end"><button class="btn" style="height:36px" onclick="openProductEditor(${p.id})">${IC.edit}Tahrir</button></div>
+    </div>`).join('')}
+  </div>${list.length > prodLimit ? `<button class="btn more-btn" onclick="prodLimit += 40; renderProducts()">Yana ko'rsatish · ${list.length - prodLimit} ta qoldi</button>` : ''}`;
+}
+let editingId = null;
+function openProductEditor(id){
+  const p = allProducts().find(x => String(x.id) === String(id)); if(!p) return;
+  editingId = id;
+  document.getElementById('drawer').innerHTML = `
+    <div class="dr-h">${thumbHtml(p)}<h3>${esc(p.name)}</h3><button class="icon-btn" onclick="closeDrawer()" aria-label="Yopish">${IC.x}</button></div>
+    <div class="dr-b">
+      ${imageFieldHtml('p' + p.id, p.image)}
+      <div class="fgrid">
+        <div class="field wide"><label for="name-${p.id}">Nomi</label><input type="text" id="name-${p.id}" value="${esc(p.name)}" maxlength="120"></div>
+        <div class="field"><label for="price-${p.id}">Narx (so'm)</label><input type="number" min="0" id="price-${p.id}" value="${p.basePrice}"></div>
+        <div class="field"><label for="discount-${p.id}">Chegirma (%)</label><input type="number" min="0" max="90" id="discount-${p.id}" value="${p.discount}"></div>
+        <div class="field"><label for="stock-${p.id}">Qoldiq (bo'sh = cheksiz)</label><input type="number" min="0" id="stock-${p.id}" value="${p.stock ?? ''}" placeholder="∞"></div>
+        <div class="field"><label for="brand-${p.id}">Brend</label><input type="text" id="brand-${p.id}" value="${esc(p.brand)}" maxlength="40" placeholder="Masalan: Bosch"></div>
+        <div class="field"><label for="cat-${p.id}">Toifa</label><select id="cat-${p.id}" onchange="document.getElementById('subcat-${p.id}').innerHTML = subcatOptions(this.value)">${catOptions(p.cat)}</select></div>
+        <div class="field"><label for="subcat-${p.id}">Bo'lim</label><select id="subcat-${p.id}">${subcatOptions(p.cat, p.subcat)}</select></div>
+        <div class="field wide"><label for="desc-${p.id}">Tavsif</label><textarea id="desc-${p.id}" rows="3" maxlength="300">${esc(p.desc)}</textarea></div>
+      </div>
+      <div class="switches">
+        <label class="switch"><div>Tez orada<small>Do'konda ko'rinadi, lekin sotilmaydi</small></div><input type="checkbox" id="soon-${p.id}" ${p.soon?'checked':''}></label>
+        <label class="switch"><div>Asosiy sahifada<small>«Ko'p sotiladigan» bo'limida chiqadi</small></div><input type="checkbox" id="featured-${p.id}" ${p.featured?'checked':''}></label>
+      </div>
+      <div style="font-size:12px;color:var(--ink-3);font-weight:600;margin-top:14px">ID: ${p.id}${p.custom ? ' · siz qo‘shgan mahsulot' : ''}${p.sample ? ' · namuna (narxini tekshiring)' : ''}</div>
+    </div>
+    <div class="dr-f">
+      ${p.hidden ? `<button class="btn" onclick="setHidden(${p.id}, false); closeDrawer()">Qaytarish</button>`
+        : `<button class="btn danger" onclick="deleteProduct(${p.id}); closeDrawer()">${p.custom ? "O'chirish" : 'Yashirish'}</button>`}
+      <button class="btn btn-primary" onclick="saveProduct(${p.id}).then(ok => { if(ok === true) closeDrawer(); })">Saqlash</button>
+    </div>`;
+  document.getElementById('drawerBg').classList.add('open');
+  document.getElementById('drawer').classList.add('open');
+}
+function closeDrawer(){
+  editingId = null;
+  document.getElementById('drawerBg').classList.remove('open');
+  document.getElementById('drawer').classList.remove('open');
+}
+document.addEventListener('keydown', e => { if(e.key === 'Escape'){ closeDrawer(); closeAddProductModal(); closeReport(); closeSegMsg(); } });
+
+
+/* =====================================================================
+   QO'SHIMCHALAR: rasm yuklash, mijozlar, Excel hisobot, chek, xabarnoma
+   ===================================================================== */
+
+/* ---------------- Rasmlar (bazada saqlanadi) ---------------- */
+const BLANK_IMG = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+const isUrlImg = v => /^https:\/\/[^\s"'<>]+$/.test(String(v || ''));
+const isDbImg = v => /^img:[A-Za-z0-9_-]{6,40}$/.test(String(v || ''));
+const IMG_CACHE = {}, IMG_LOAD = {};
+const pendingImg = {};      // tanlangan, hali saqlanmagan rasmlar (dataURL)
+function imgAttr(v){
+  if(String(v).startsWith('data:image/')) return `src="${v}"`;
+  if(isDbImg(v)){
+    const k = v.slice(4);
+    if(IMG_CACHE[k]) return `src="${IMG_CACHE[k]}"`;
+    queueHydrate();
+    return `src="${BLANK_IMG}" data-img="${k}"`;
+  }
+  return `src="${esc(v)}"`;
+}
+let _hydT;
+function queueHydrate(){ clearTimeout(_hydT); _hydT = setTimeout(hydrateImgs, 0); }
+function loadDbImg(k){
+  if(!IMG_LOAD[k]) IMG_LOAD[k] = db.ref('images/' + k).once('value').then(s => (IMG_CACHE[k] = s.val() || '')).catch(() => '');
+  return IMG_LOAD[k];
+}
+async function hydrateImgs(){
+  const els = [...document.querySelectorAll('img[data-img]')];
+  await Promise.all([...new Set(els.map(e => e.dataset.img))].map(loadDbImg));
+  els.forEach(e => {
+    const u = IMG_CACHE[e.dataset.img]; e.removeAttribute('data-img');
+    if(u) e.src = u; else e.dispatchEvent(new Event('error'));
+  });
+}
+// Telefondan olingan rasmni kichraytirib, JPEG qiladi (~100–180 KB)
+function compressImage(file, max = 1000, maxLen = 200000){
+  return new Promise((resolve, reject) => {
+    if(!file || !/^image\//.test(file.type || 'image/')) return reject(new Error('Bu rasm emas'));
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      URL.revokeObjectURL(url);
+      let s = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)), q = 0.82, out = '';
+      const c = document.createElement('canvas');
+      for(let i = 0; i < 8; i++){
+        c.width = Math.max(1, Math.round(im.naturalWidth * s)); c.height = Math.max(1, Math.round(im.naturalHeight * s));
+        const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+        out = c.toDataURL('image/jpeg', q);
+        if(out.length <= maxLen) break;
+        if(q > 0.62) q -= 0.1; else s *= 0.8;
+      }
+      resolve(out);
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Rasmni ochib bo'lmadi")); };
+    im.src = url;
+  });
+}
+// Rasm maydoni: oldindan ko'rish + yuklash / havola / o'chirish tugmalari
+function imageFieldHtml(slot, value){
+  return `<div class="img-field">
+    <label class="preview-img up" id="imgPrev-${slot}" for="imgFile-${slot}">${value ? `<img ${imgAttr(value)} alt="" onerror="this.parentNode.textContent='Rasm yuklanmadi'">` : `<span>${IC.camera}<b>Rasm yuklash</b><small>Telefon galereyasi yoki kamera</small></span>`}</label>
+    <input type="file" id="imgFile-${slot}" accept="image/*" style="display:none" onchange="pickImage('${slot}', this)">
+    <input type="hidden" id="imgVal-${slot}" value="${esc(value || '')}">
+    <div class="img-btns">
+      <label class="btn" for="imgFile-${slot}">${IC.camera}Rasm tanlash</label>
+      <button class="btn" type="button" onclick="toggleImgUrl('${slot}')">${IC.link}Havola</button>
+      <button class="btn danger" type="button" onclick="clearImage('${slot}')" aria-label="Rasmni olib tashlash">${IC.trash}</button>
+    </div>
+    <input type="url" class="img-url" id="imgUrl-${slot}" placeholder="https://.../rasm.jpg" maxlength="500" value="${isUrlImg(value) ? esc(value) : ''}" style="display:none" oninput="setImageUrl('${slot}', this.value)">
+  </div>`;
+}
+function showImgPreview(slot, v){
+  const el = document.getElementById('imgPrev-' + slot); if(!el) return;
+  el.innerHTML = v ? `<img ${imgAttr(v)} alt="" onerror="this.parentNode.textContent='Rasm yuklanmadi'">` : `<span>${IC.camera}<b>Rasm yuklash</b><small>Telefon galereyasi yoki kamera</small></span>`;
+}
+async function pickImage(slot, input){
+  const f = input.files && input.files[0]; input.value = '';
+  if(!f) return;
+  try{
+    showToast('Rasm tayyorlanmoqda…');
+    const data = await compressImage(f);
+    pendingImg[slot] = data;
+    document.getElementById('imgVal-' + slot).value = 'img:new';
+    showImgPreview(slot, data);
+    showToast(`Rasm tayyor (${Math.round(data.length * 0.75 / 1024)} KB) — «Saqlash»ni bosing`);
+  } catch(e){ showToast(e.message || "Rasmni o'qib bo'lmadi"); }
+}
+function toggleImgUrl(slot){ const el = document.getElementById('imgUrl-' + slot); el.style.display = el.style.display === 'none' ? '' : 'none'; if(el.style.display === '') el.focus(); }
+function setImageUrl(slot, v){
+  v = String(v || '').trim(); delete pendingImg[slot];
+  document.getElementById('imgVal-' + slot).value = v;
+  showImgPreview(slot, isUrlImg(v) ? v : '');
+}
+function clearImage(slot){
+  delete pendingImg[slot];
+  document.getElementById('imgVal-' + slot).value = '';
+  const u = document.getElementById('imgUrl-' + slot); if(u) u.value = '';
+  showImgPreview(slot, '');
+}
+// Saqlashdan oldin: yangi rasmni bazaga yozish uchun yo'l tayyorlaydi
+function resolveImage(slot, oldValue, upd){
+  let v = (document.getElementById('imgVal-' + slot) || {}).value || '';
+  if(v === 'img:new'){
+    if(!pendingImg[slot]) return { error: 'Rasm topilmadi, qayta tanlang' };
+    const k = db.ref('images').push().key;
+    upd[`images/${k}`] = pendingImg[slot];
+    v = 'img:' + k;
+  } else if(v && !isUrlImg(v) && !isDbImg(v)) return { error: "Rasm havolasi https:// bilan boshlanishi kerak" };
+  if(isDbImg(oldValue) && oldValue !== v) upd[`images/${oldValue.slice(4)}`] = null;
+  return { value: v };
+}
+
+/* ---------------- Mijozlar ---------------- */
+const phoneKey = p => String(p || '').replace(/\D/g, '').slice(-9);
+let clientSeg = 'all', clientSort = 'spent';
+function buildClients(){
+  const map = new Map();
+  Object.entries(ordersCache).forEach(([key, raw]) => {
+    if(raw && raw.test) return;
+    const o = normalizeOrder(raw);
+    const id = phoneKey(o.customer.phone) || (o.tgUser && o.tgUser.id ? 'tg' + o.tgUser.id : 'n' + (o.customer.name || key));
+    let c = map.get(id);
+    if(!c){ c = { id, name: '', phone: '', address: '', tg: null, orders: [], spent: 0, count: 0, cancelled: 0, first: Infinity, last: 0 }; map.set(id, c); }
+    c.orders.push({ key, o });
+    if(o.createdAt >= c.last){ c.last = o.createdAt; c.name = o.customer.name || c.name; c.phone = o.customer.phone || c.phone; c.address = o.customer.address || c.address; }
+    if(o.tgUser && o.tgUser.id) c.tg = o.tgUser;
+    if(o.status === 'bekor') c.cancelled++; else { c.count++; c.spent += o.total; }
+    c.first = Math.min(c.first, o.createdAt || Infinity);
+  });
+  map.forEach(c => c.orders.sort((a, b) => b.o.createdAt - a.o.createdAt));
+  return [...map.values()];
+}
+const DAY = 86400000;
+const CLIENT_SEGS = [
+  ['all', 'Hammasi', () => true],
+  ['loyal', 'Doimiy (3+)', c => c.count >= 3],
+  ['new', 'Yangi (30 kun)', c => Date.now() - c.first < 30 * DAY],
+  ['lost', "Uzoq kelmagan (60+ kun)", c => c.count > 0 && Date.now() - c.last > 60 * DAY],
+  ['tg', 'Telegramda yozsa bo‘ladi', c => !!(c.tg && c.tg.id)],
+];
+function clientTag(c){
+  if(c.count >= 3) return `<span class="tag sale">Doimiy</span>`;
+  if(Date.now() - c.first < 30 * DAY) return `<span class="tag smp">Yangi</span>`;
+  if(c.count > 0 && Date.now() - c.last > 60 * DAY) return `<span class="tag soon">Uzoq kelmagan</span>`;
+  return `<span class="tag hid">Oddiy</span>`;
+}
+function setClientSeg(s){ clientSeg = s; renderClients(); }
+function filteredClients(){
+  const q = (document.getElementById('clientSearch') || {}).value || '';
+  const s = q.toLowerCase().trim(), sd = s.replace(/\D/g, '');
+  const seg = CLIENT_SEGS.find(x => x[0] === clientSeg) || CLIENT_SEGS[0];
+  const sorters = { spent: (a, b) => b.spent - a.spent, count: (a, b) => b.count - a.count, last: (a, b) => b.last - a.last };
+  return buildClients()
+    .filter(c => seg[2](c) && (!s || c.name.toLowerCase().includes(s) || (sd && c.phone.replace(/\D/g, '').includes(sd))))
+    .sort(sorters[clientSort] || sorters.spent);
+}
+function renderClients(){
+  const wrap = document.getElementById('clientsList'); if(!wrap) return;
+  const all = buildClients();
+  const loyal = all.filter(c => c.count >= 3).length;
+  const spentAll = all.reduce((s, c) => s + c.spent, 0), cntAll = all.reduce((s, c) => s + c.count, 0);
+  const tgN = all.filter(c => c.tg && c.tg.id).length;
+  const kpi = (ic, bg, fg, lb, vl, df) => `<div class="kpi"><div class="ic" style="background:${bg};color:${fg}">${ic}</div><div class="lb">${lb}</div><div class="vl">${vl}</div><div class="df flat">${df}</div></div>`;
+  document.getElementById('clientsKpis').innerHTML =
+    kpi(IC.users, 'var(--blue-wash)', 'var(--blue)', 'Jami mijozlar', all.length, 'buyurtma berganlar') +
+    kpi(IC.star, 'var(--green-wash)', 'var(--green)', 'Doimiy mijozlar', loyal, '3 va undan ko‘p buyurtma') +
+    kpi(IC.money, 'var(--amber-wash)', 'var(--amber)', "O'rtacha chek", formatSom(cntAll ? spentAll / cntAll : 0), 'bekor qilinganlarsiz') +
+    kpi(IC.broadcast, '#F3EEFF', '#7C3AED', 'Telegramda yozsa bo‘ladi', tgN, 'bot orqali xabar yuborish mumkin');
+  document.getElementById('clientChips').innerHTML = CLIENT_SEGS.map(([k, l, f]) =>
+    `<button class="chip ${clientSeg === k ? 'on' : ''}" onclick="setClientSeg('${k}')">${l}<span class="n">${all.filter(f).length}</span></button>`).join('');
+  const list = filteredClients();
+  const segTg = list.filter(c => c.tg && c.tg.id).length;
+  document.getElementById('clientSegBtn').innerHTML = `${IC.broadcast}<span>Shu ro'yxatga xabar (${segTg})</span>`;
+  document.getElementById('clientSegBtn').disabled = !segTg;
+  if(!list.length){ wrap.innerHTML = `<div class="card empty">Mijozlar topilmadi</div>`; return; }
+  wrap.innerHTML = `<div class="tbl">
+    <div class="cr head"><div></div><div>Mijoz</div><div>Buyurtmalar</div><div>Jami xarid</div><div class="cl-last">Oxirgi buyurtma</div><div class="ct">Turi</div></div>
+    ${list.slice(0, 300).map(c => { const [bg, fg] = avColor(c.name); return `<div class="cr" onclick="openClient('${esc(c.id)}')">
+      <div class="avatar" style="background:${bg};color:${fg}">${esc(initials(c.name))}</div>
+      <div class="pn"><b>${esc(c.name || "Noma'lum")}${c.tg && c.tg.id ? ` <span class="tgdot" title="Telegram orqali yozsa bo'ladi">${IC.broadcast}</span>` : ''}</b><small>${esc(c.phone || '—')}</small></div>
+      <div class="cnt">${c.count} ta${c.cancelled ? `<small>${c.cancelled} bekor</small>` : ''}</div>
+      <div class="pr">${formatSom(c.spent)}</div>
+      <div class="cl-last">${fmtTime(c.last)}</div>
+      <div class="ct">${clientTag(c)}</div>
+    </div>`; }).join('')}
+  </div>${list.length > 300 ? `<div class="empty">Birinchi 300 tasi ko'rsatildi</div>` : ''}`;
+}
+function openClient(id){
+  const c = buildClients().find(x => x.id === id); if(!c) return;
+  const [bg, fg] = avColor(c.name);
+  const phone = String(c.phone || '').replace(/[^\d+]/g, '');
+  const avg = c.count ? c.spent / c.count : 0;
+  const fav = {};
+  c.orders.forEach(({ o }) => o.status !== 'bekor' && o.items.forEach(i => { fav[i.name] = (fav[i.name] || 0) + (Number(i.qty) || 0); }));
+  const favTop = Object.entries(fav).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  document.getElementById('drawer').innerHTML = `
+    <div class="dr-h"><div class="avatar" style="background:${bg};color:${fg};width:44px;height:44px">${esc(initials(c.name))}</div><h3>${esc(c.name || "Noma'lum")}<small style="display:block;font-size:12.5px;color:var(--ink-3);font-weight:600">${esc(c.phone || '')}</small></h3><button class="icon-btn" onclick="closeDrawer()" aria-label="Yopish">${IC.x}</button></div>
+    <div class="dr-b">
+      <div class="cstats">
+        <div><small>Buyurtmalar</small><b>${c.count} ta</b></div>
+        <div><small>Jami xarid</small><b>${formatSom(c.spent)}</b></div>
+        <div><small>O'rtacha chek</small><b>${formatSom(avg)}</b></div>
+        <div><small>Birinchi xarid</small><b>${isFinite(c.first) ? fmtTime(c.first).split(',')[0] : '—'}</b></div>
+      </div>
+      <div class="img-btns" style="margin:14px 0 4px">
+        ${phone ? `<a class="btn" href="tel:${esc(phone)}">📞 Qo'ng'iroq</a>` : ''}
+        ${c.tg && c.tg.username ? `<a class="btn" href="https://t.me/${encodeURIComponent(c.tg.username)}" target="_blank" rel="noopener">✈️ @${esc(c.tg.username)}</a>` : ''}
+      </div>
+      ${c.address ? `<div style="font-size:13px;color:var(--ink-2);font-weight:600;margin:10px 0">📍 ${esc(c.address)}</div>` : ''}
+      ${c.tg && c.tg.id ? `<div class="sec-t">Bot orqali shaxsiy xabar</div>
+        <textarea id="clientMsg" rows="3" class="ta" maxlength="1000" placeholder="Masalan: Assalomu alaykum! Siz so'ragan mahsulot keldi…"></textarea>
+        <button class="btn btn-primary" style="width:100%;margin-top:8px" id="clientMsgBtn" onclick="sendClientMsg('${esc(String(c.tg.id))}')">${IC.broadcast}Yuborish</button>`
+      : `<div class="hint" style="margin:10px 0">Bu mijoz do'konni Telegram'dan tashqarida ochgan — unga bot orqali yozib bo'lmaydi, telefon qiling.</div>`}
+      ${favTop.length ? `<div class="sec-t">Ko'p oladigan mahsulotlari</div>${favTop.map(([n, q]) => `<div class="mini-row"><div class="t"><b style="font-size:13.5px">${esc(n)}</b></div><div class="v" style="font-size:13px;color:var(--ink-3)">${q} dona</div></div>`).join('')}` : ''}
+      <div class="sec-t">Buyurtmalar tarixi</div>
+      ${c.orders.map(({ key, o }) => `<div class="mini-row" style="cursor:pointer" onclick="closeDrawer();openOrder('${key}')"><div class="t"><b style="font-size:13.5px">№ ${shortId(key)} · ${o.items.length} xil mahsulot</b><small>${fmtTime(o.createdAt)}</small></div><span class="pill st-${o.status}">${STATUS_LABELS[o.status]}</span><div class="v" style="font-size:13.5px;min-width:96px;text-align:right">${formatSom(o.total)}</div></div>`).join('')}
+    </div>`;
+  document.getElementById('drawerBg').classList.add('open');
+  document.getElementById('drawer').classList.add('open');
+}
+async function getBotToken(){
+  let t = null;
+  try{ t = (await db.ref('config/botToken').once('value')).val(); } catch(e){}
+  if(!t) showToast("Bazada config/botToken topilmadi");
+  return t;
+}
+async function tgSend(token, chatId, text){
+  const call = () => fetch(`https://api.telegram.org/bot${token}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chatId, text }) }).then(r => r.json());
+  let d = await call().catch(() => ({}));
+  if(!d.ok && d.error_code === 429){ await new Promise(r => setTimeout(r, ((d.parameters && d.parameters.retry_after) || 2) * 1000)); d = await call().catch(() => ({})); }
+  return d;
+}
+async function sendClientMsg(chatId){
+  const t = document.getElementById('clientMsg'), text = t.value.trim();
+  if(!text) return showToast('Xabar matnini yozing');
+  const token = await getBotToken(); if(!token) return;
+  const b = document.getElementById('clientMsgBtn'); b.disabled = true;
+  const d = await tgSend(token, chatId, text);
+  b.disabled = false;
+  if(d.ok){ t.value = ''; showToast('Yuborildi ✅'); }
+  else showToast(d.error_code === 403 ? 'Mijoz botni bloklagan' : 'Yuborib bo‘lmadi: ' + (d.description || 'tarmoq xatosi'));
+}
+function openSegMsg(){
+  const ids = [...new Set(filteredClients().filter(c => c.tg && c.tg.id).map(c => String(c.tg.id)))];
+  if(!ids.length) return;
+  const seg = (CLIENT_SEGS.find(x => x[0] === clientSeg) || CLIENT_SEGS[0])[1];
+  document.getElementById('segMsgInfo').textContent = `«${seg}» ro'yxatidagi ${ids.length} ta mijozga bot orqali yuboriladi.`;
+  document.getElementById('segMsgText').value = '';
+  document.getElementById('segMsgResult').textContent = '';
+  document.getElementById('segMsgModal').style.display = 'flex';
+  document.getElementById('segMsgModal').dataset.ids = ids.join(',');
+}
+function closeSegMsg(){ document.getElementById('segMsgModal').style.display = 'none'; }
+async function sendSegMsg(){
+  const text = document.getElementById('segMsgText').value.trim();
+  if(!text) return showToast('Xabar matnini yozing');
+  const ids = (document.getElementById('segMsgModal').dataset.ids || '').split(',').filter(Boolean);
+  const token = await getBotToken(); if(!token) return;
+  const b = document.getElementById('segMsgBtn'); b.disabled = true;
+  let ok = 0, fail = 0;
+  for(let i = 0; i < ids.length; i++){
+    b.textContent = `Yuborilmoqda… ${i + 1}/${ids.length}`;
+    const d = await tgSend(token, ids[i], text);
+    d.ok ? ok++ : fail++;
+    await new Promise(r => setTimeout(r, 50));
+  }
+  b.disabled = false; b.textContent = 'Yuborish';
+  document.getElementById('segMsgResult').innerHTML = `<b style="color:var(--green)">✅ ${ok} ta mijozga yuborildi</b>${fail ? `<br><span style="color:var(--red)">${fail} tasiga yetmadi (botni bloklagan bo'lishi mumkin)</span>` : ''}`;
+}
+
+/* ---------------- Excel hisobot ---------------- */
+let reportPeriod = 'month';
+const REPORT_PERIODS = [['today', 'Bugun'], ['yesterday', 'Kecha'], ['week', 'Oxirgi 7 kun'], ['month', 'Shu oy'], ['lastmonth', "O'tgan oy"], ['all', 'Hammasi'], ['custom', 'Boshqa sana']];
+const isoDate = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+function periodRange(p){
+  const n = new Date(), d0 = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  switch(p){
+    case 'today': return [d0.getTime(), d0.getTime() + DAY];
+    case 'yesterday': return [d0.getTime() - DAY, d0.getTime()];
+    case 'week': return [d0.getTime() - 6 * DAY, d0.getTime() + DAY];
+    case 'month': return [new Date(n.getFullYear(), n.getMonth(), 1).getTime(), d0.getTime() + DAY];
+    case 'lastmonth': return [new Date(n.getFullYear(), n.getMonth() - 1, 1).getTime(), new Date(n.getFullYear(), n.getMonth(), 1).getTime()];
+    case 'custom': {
+      const f = document.getElementById('repFrom').value, t = document.getElementById('repTo').value;
+      const a = f ? new Date(f + 'T00:00').getTime() : 0, b = t ? new Date(t + 'T00:00').getTime() + DAY : d0.getTime() + DAY;
+      return [a, b];
+    }
+    default: return [0, Infinity];
+  }
+}
+function openReport(){
+  const n = new Date();
+  document.getElementById('repFrom').value = isoDate(new Date(n.getFullYear(), n.getMonth(), 1));
+  document.getElementById('repTo').value = isoDate(n);
+  setReportPeriod(reportPeriod);
+  document.getElementById('reportModal').style.display = 'flex';
+}
+function closeReport(){ document.getElementById('reportModal').style.display = 'none'; }
+function setReportPeriod(p){
+  reportPeriod = p;
+  document.getElementById('repChips').innerHTML = REPORT_PERIODS.map(([k, l]) => `<button class="chip ${k === p ? 'on' : ''}" onclick="setReportPeriod('${k}')">${l}</button>`).join('');
+  document.getElementById('repDates').style.display = p === 'custom' ? '' : 'none';
+  updateReportPreview();
+}
+function reportOrders(){
+  const [a, b] = periodRange(reportPeriod);
+  const withCancelled = document.getElementById('repCancelled').checked;
+  return Object.entries(ordersCache).filter(([, r]) => r && !r.test).map(([key, r]) => ({ key, o: normalizeOrder(r) }))
+    .filter(({ o }) => o.createdAt >= a && o.createdAt < b && (withCancelled || o.status !== 'bekor'))
+    .sort((x, y) => x.o.createdAt - y.o.createdAt);
+}
+function updateReportPreview(){
+  const list = reportOrders(), act = list.filter(x => x.o.status !== 'bekor');
+  const sum = act.reduce((s, x) => s + x.o.total, 0);
+  document.getElementById('repPreview').innerHTML = `<div><small>Buyurtmalar</small><b>${list.length} ta</b></div><div><small>Tushum</small><b>${formatSom(sum)}</b></div><div><small>O'rtacha chek</small><b>${formatSom(act.length ? sum / act.length : 0)}</b></div>`;
+}
+function loadScript(src){
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('load')); document.head.appendChild(s); });
+}
+const fmtDT = ts => { if(!ts) return ''; const d = new Date(ts); return `${p2(d.getDate())}.${p2(d.getMonth() + 1)}.${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+async function downloadReport(){
+  const list = reportOrders();
+  const label = (REPORT_PERIODS.find(x => x[0] === reportPeriod) || [, ''])[1];
+  const [a, b] = periodRange(reportPeriod);
+  const range = reportPeriod === 'all' ? 'Barcha vaqt' : `${fmtDT(a).slice(0, 10)} — ${fmtDT(Math.min(b, Date.now() + DAY) - DAY).slice(0, 10)}`;
+  const act = list.filter(x => x.o.status !== 'bekor');
+  const sum = act.reduce((s, x) => s + x.o.total, 0);
+
+  const summary = [
+    ['Eshonguzar M34 — savdo hisoboti'], [],
+    ['Davr', `${label} (${range})`],
+    ['Tayyorlangan', fmtDT(Date.now())], [],
+    ['Buyurtmalar soni', list.length],
+    ['Tushum (bekor qilinganlarsiz), so\'m', sum],
+    ["O'rtacha chek, so'm", act.length ? Math.round(sum / act.length) : 0],
+    ['Sotilgan mahsulotlar, dona', act.reduce((s, x) => s + x.o.items.reduce((t, i) => t + (Number(i.qty) || 0), 0), 0)], [],
+    ['Holat bo\'yicha', 'Soni', 'Summa, so\'m'],
+    ...Object.entries(STATUS_LABELS).map(([k, l]) => { const g = list.filter(x => x.o.status === k); return [l, g.length, g.reduce((s, x) => s + x.o.total, 0)]; }),
+  ];
+  const orders = [['№', 'Sana', 'Mijoz', 'Telefon', 'Manzil', 'Yetkazish', "To'lov", 'Mahsulotlar', 'Soni (dona)', "Summa, so'm", 'Holat'],
+    ...list.map(({ key, o }) => [shortId(key), fmtDT(o.createdAt), o.customer.name || '', o.customer.phone || '', o.customer.address || '', o.delivery || '', o.payment || '',
+      o.items.map(i => `${i.name} ×${i.qty}`).join('; '), o.items.reduce((t, i) => t + (Number(i.qty) || 0), 0), o.total, STATUS_LABELS[o.status]])];
+  const agg = {};
+  act.forEach(({ o }) => o.items.forEach(i => { const k = i.name; agg[k] = agg[k] || [k, 0, 0]; agg[k][1] += Number(i.qty) || 0; agg[k][2] += (Number(i.price) || 0) * (Number(i.qty) || 0); }));
+  const prods = [['Mahsulot', 'Sotildi (dona)', "Summa, so'm"], ...Object.values(agg).sort((x, y) => y[2] - x[2])];
+  const days = {};
+  act.forEach(({ o }) => { const k = fmtDT(o.createdAt).slice(0, 10); days[k] = days[k] || [k, 0, 0]; days[k][1]++; days[k][2] += o.total; });
+  const daysRows = [['Sana', 'Buyurtmalar', "Tushum, so'm"], ...Object.values(days)];
+  const stock = [['ID', 'Mahsulot', 'Toifa', "Narx, so'm", 'Chegirma, %', "Sotuv narxi, so'm", 'Qoldiq', 'Holat'],
+    ...allProducts().filter(p => !p.sample || overridesCache[p.id]).map(p => [p.id, p.name, catName(p.cat), p.basePrice, p.discount || 0, p.finalPrice, p.stock === null ? 'cheksiz' : p.stock, p.hidden ? 'Yashirilgan' : p.soon ? 'Tez orada' : p.stock === 0 ? 'Tugagan' : 'Sotuvda'])];
+  const fname = `Hisobot_${isoDate(new Date())}.xlsx`;
+  const btn = document.getElementById('repBtn'); btn.disabled = true; btn.textContent = 'Tayyorlanmoqda…';
+  try{
+    if(!window.XLSX) await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+    const wb = XLSX.utils.book_new();
+    const add = (rows, name, widths) => { const ws = XLSX.utils.aoa_to_sheet(rows); ws['!cols'] = widths.map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, name); };
+    add(summary, 'Xulosa', [38, 30, 16]);
+    add(orders, 'Buyurtmalar', [9, 17, 22, 16, 30, 16, 9, 60, 11, 13, 13]);
+    add(prods, 'Mahsulotlar', [44, 15, 16]);
+    add(daysRows, 'Kunlar', [12, 13, 16]);
+    add(stock, 'Ombor', [14, 44, 26, 12, 12, 16, 10, 12]);
+    XLSX.writeFile(wb, fname);
+    showToast('Hisobot yuklab olindi ✅');
+  } catch(e){
+    // Zaxira yo'l: Excel ochadigan CSV
+    const csv = '﻿' + orders.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = fname.replace('.xlsx', '.csv'); a.click();
+    showToast('CSV ko‘rinishida yuklandi (Excel ochadi)');
+  }
+  btn.disabled = false; btn.innerHTML = `${IC.download}Excel yuklab olish`;
+}
+
+/* ---------------- Chek va nakladnoy ---------------- */
+function printOrder(key, kind){
+  const raw = ordersCache[key]; if(!raw) return;
+  const o = normalizeOrder(raw), c = o.customer;
+  const addr = SHOP_CONFIG.storeAddress || '';
+  const rows = o.items.map((i, n) => ({ n: n + 1, name: i.name, qty: Number(i.qty) || 0, price: Number(i.price) || 0, sum: (Number(i.price) || 0) * (Number(i.qty) || 0) }));
+  const som = n => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  let html;
+  if(kind === 'chek'){
+    html = `<style>@page{size:80mm auto;margin:3mm} body{font:12px/1.35 'Courier New',monospace;width:72mm;margin:0 auto;color:#000}
+      .c{text-align:center} .b{font-weight:bold} hr{border:none;border-top:1px dashed #000;margin:6px 0} .r{display:flex;justify-content:space-between;gap:6px} .big{font-size:15px}</style>
+      <div class="c b big">ESHONGUZAR M34</div><div class="c">Qurilish va xo'jalik mollari</div>${addr ? `<div class="c">${esc(addr)}</div>` : ''}
+      <hr><div class="r"><span>Chek № ${shortId(key)}</span><span>${fmtDT(o.createdAt)}</span></div>
+      <div>Mijoz: ${esc(c.name || '')}</div><div>Tel: ${esc(c.phone || '')}</div><hr>
+      ${rows.map(r => `<div>${esc(r.name)}</div><div class="r"><span>${r.qty} x ${som(r.price)}</span><span>${som(r.sum)}</span></div>`).join('')}
+      <hr><div class="r b big"><span>JAMI:</span><span>${som(o.total)} so'm</span></div>
+      <div class="r"><span>To'lov:</span><span>${o.payment || '—'}</span></div><div class="r"><span>Yetkazish:</span><span>${o.delivery || '—'}</span></div>
+      <hr><div class="c">Xaridingiz uchun rahmat!</div><div class="c">t.me/EshonguzarM34Bot</div>`;
+  } else {
+    html = `<style>@page{size:A4;margin:16mm} body{font:13px/1.45 Arial,sans-serif;color:#111} h1{font-size:20px;margin:0 0 4px} .muted{color:#555}
+      .top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:10px;margin-bottom:14px}
+      table{width:100%;border-collapse:collapse;margin-top:12px} th,td{border:1px solid #999;padding:6px 8px;text-align:left} th{background:#f0f0f0}
+      td.n{text-align:right;white-space:nowrap} .tot td{font-weight:bold;font-size:14px} .grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 24px}
+      .sign{display:flex;justify-content:space-between;margin-top:48px} .sign div{width:42%;border-top:1px solid #111;padding-top:4px;text-align:center;font-size:12px}</style>
+      <div class="top"><div><h1>Yuk xati (nakladnoy) № ${shortId(key)}</h1><div class="muted">Sana: ${fmtDT(o.createdAt)}</div></div>
+        <div style="text-align:right"><b>ESHONGUZAR M34</b><div class="muted">Qurilish va xo'jalik mollari</div>${addr ? `<div class="muted">${esc(addr)}</div>` : ''}</div></div>
+      <div class="grid"><div><b>Oluvchi:</b> ${esc(c.name || '—')}</div><div><b>Telefon:</b> ${esc(c.phone || '—')}</div>
+        <div><b>Manzil:</b> ${esc(c.address || '—')}</div><div><b>Yetkazish / to'lov:</b> ${o.delivery || '—'} / ${o.payment || '—'}</div></div>
+      <table><thead><tr><th style="width:32px">№</th><th>Mahsulot nomi</th><th style="width:70px">Soni</th><th style="width:110px">Narxi, so'm</th><th style="width:120px">Summa, so'm</th></tr></thead>
+      <tbody>${rows.map(r => `<tr><td>${r.n}</td><td>${esc(r.name)}</td><td class="n">${r.qty} dona</td><td class="n">${som(r.price)}</td><td class="n">${som(r.sum)}</td></tr>`).join('')}
+      <tr class="tot"><td colspan="4" style="text-align:right">Jami:</td><td class="n">${som(o.total)}</td></tr></tbody></table>
+      <div class="sign"><div>Topshirdi (imzo)</div><div>Qabul qildi (imzo)</div></div>`;
+  }
+  const doc = `<!DOCTYPE html><html lang="uz"><head><meta charset="utf-8"><title>${kind === 'chek' ? 'Chek' : 'Nakladnoy'} ${shortId(key)}</title></head><body>${html}</body></html>`;
+  let f = document.getElementById('printFrame');
+  if(f) f.remove();
+  f = document.createElement('iframe'); f.id = 'printFrame';
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  document.body.appendChild(f);
+  f.contentDocument.open(); f.contentDocument.write(doc); f.contentDocument.close();
+  setTimeout(() => { try{ f.contentWindow.focus(); f.contentWindow.print(); } catch(e){ showToast("Chop etib bo'lmadi"); } }, 250);
+}
+
+/* ---------------- Buyurtma xabarnomasi ---------------- */
+function notifyUrl(){ const s = (contentCache && contentCache.settings) || {}; return s.notifyUrl || SHOP_CONFIG.orderNotifyUrl || ''; }
+function renderNotifyCard(){
+  const el = document.getElementById('notifyCard'); if(!el) return;
+  const url = notifyUrl();
+  const perm = 'Notification' in window ? Notification.permission : 'unsupported';
+  const sig = url + '|' + perm;
+  if(el.dataset.sig === sig) return;
+  el.dataset.sig = sig;
+  el.innerHTML = `
+    <div class="card-h"><h3>Yangi buyurtma xabarnomasi</h3><span class="pill ${url ? 'st-yetkazildi' : 'st-bekor'}">${url ? 'Ulangan' : 'Ulanmagan'}</span></div>
+    <div class="hint" style="margin:0 0 12px">Buyurtma tushishi bilan Telegram'ingizga bot xabar yuboradi: mijoz, telefon, mahsulotlar va summa. Buning uchun bepul Cloudflare Worker kerak, qo'llanmadagi 5 daqiqalik ishni bir marta bajarasiz.</div>
+    <label class="flabel" for="notifyUrlInp">Worker manzili</label>
+    <input type="url" id="notifyUrlInp" class="inp" placeholder="https://eshonguzar-xabar.....workers.dev" value="${esc(url)}">
+    <div class="img-btns" style="margin-top:10px">
+      <button class="btn btn-primary" onclick="saveNotifyUrl()">Saqlash</button>
+      <button class="btn" id="notifyTestBtn" onclick="testNotify()" ${url ? '' : 'disabled'}>Sinov xabari</button>
+    </div>
+    <div id="notifyResult" style="margin-top:10px;font-size:13px;font-weight:600"></div>
+    <div class="switch-row">
+      <div><b>Brauzer bildirishnomasi</b><small>Admin panel ochiq tursa, yangi buyurtmada ovoz va ekranda xabar chiqadi</small></div>
+      ${perm === 'granted' ? `<span class="pill st-yetkazildi">Yoqilgan</span>` : perm === 'denied' ? `<span class="pill st-bekor">Brauzerda taqiqlangan</span>` : perm === 'unsupported' ? `<span class="pill">Qo'llanmaydi</span>` : `<button class="btn" onclick="enableBrowserNotify()">Yoqish</button>`}
+    </div>`;
+}
+async function saveNotifyUrl(){
+  const v = document.getElementById('notifyUrlInp').value.trim();
+  if(v && !/^https:\/\/[^\s"'<>]+$/.test(v)) return showToast('Manzil https:// bilan boshlanishi kerak');
+  try{ await db.ref('content/settings/notifyUrl').set(v || null); showToast('Saqlandi ✅'); }
+  catch(e){ showToast('Saqlab bo‘lmadi: ' + (e.message || e)); }
+}
+async function testNotify(){
+  const url = notifyUrl(); if(!url) return;
+  const res = document.getElementById('notifyResult'), b = document.getElementById('notifyTestBtn');
+  b.disabled = true; res.textContent = 'Yuborilmoqda…'; res.style.color = 'var(--ink-2)';
+  const ref = db.ref('orders').push();
+  try{
+    await ref.set({ createdAt: Date.now(), status: 'yangi', test: true, total: 1000, delivery: 'pickup', payment: 'cash',
+      customer: { name: 'SINOV XABARI', phone: '+998 00 000 00 00', address: 'Bu sinov — e’tibor bermang' }, items: [{ id: 0, name: 'Sinov mahsulot', qty: 1, price: 1000 }] });
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId: ref.key }) });
+    const d = await r.json().catch(() => ({}));
+    if(d.ok){ res.style.color = 'var(--green)'; res.textContent = "✅ Xabar yuborildi — Telegram'ingizni tekshiring."; }
+    else { res.style.color = 'var(--red)'; res.textContent = '❌ Xato: ' + (d.error || r.status) + (d.error === 'telegram' ? ' — BOT_TOKEN to‘g‘rimi va botga /start bosganmisiz?' : ''); }
+  } catch(e){ res.style.color = 'var(--red)'; res.textContent = "❌ Worker'ga ulanib bo'lmadi. Manzilni tekshiring."; }
+  setTimeout(() => ref.remove().catch(() => {}), 4000);
+  b.disabled = false;
+}
+async function enableBrowserNotify(){
+  try{ await Notification.requestPermission(); } catch(e){}
+  renderNotifyCard();
+}
+function browserNotify(n, raw){
+  try{
+    if(!('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
+    const o = normalizeOrder(raw || {});
+    new Notification(n > 1 ? `${n} ta yangi buyurtma` : 'Yangi buyurtma', { body: raw ? `${o.customer.name || ''} · ${formatSom(o.total)}` : '', tag: 'new-order' });
+  } catch(e){}
+}
+
+</script>
+</body>
+</html>
