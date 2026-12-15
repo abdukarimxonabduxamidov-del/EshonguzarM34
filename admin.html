@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#FFFFFF">
+<link rel="manifest" href="admin.webmanifest">
+<meta name="theme-color" content="#2563EB">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="EM Admin">
+<link rel="apple-touch-icon" href="admin-icon-180.png">
+<link rel="icon" type="image/png" href="admin-icon-192.png">
 <title>Boshqaruv paneli — Eshonguzar M34</title>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-auth-compat.js"></script>
@@ -542,6 +549,44 @@ const SUBCATS = {
   .sec-t{font-size:12px; font-weight:800; color:var(--ink-3); text-transform:uppercase; letter-spacing:.06em; margin:20px 0 8px;}
   .chips .chip{cursor:pointer;}
   button:disabled{opacity:.55; cursor:not-allowed;}
+  /* Tez qo'shish */
+  .qa{max-width:520px;}
+  .qa-h{display:flex; align-items:center; gap:10px; margin-bottom:14px;}
+  .qa-h h3{margin:0 !important; flex:1;}
+  .qa-counter{font-size:12.5px; font-weight:800; color:var(--green);}
+  .qa-img .preview-img{height:150px;}
+  .qa .field{display:flex; flex-direction:column; gap:6px;}
+  .qa .field input{height:46px; font-size:15.5px;}
+  .opt{font-weight:600; color:var(--ink-3);}
+  .qa-catbox{margin-top:10px;}
+  .qa-cat{display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:12px; background:var(--blue-wash); border:1px solid #D6E4FF;}
+  .qa-cat.empty{background:var(--bg); border-color:var(--line);}
+  .qa-cat > div{flex:1; min-width:0;}
+  .qa-cat small{display:block; font-size:11.5px; font-weight:700; color:var(--ink-3);}
+  .qa-cat b{display:block; font-size:13.5px; font-weight:800; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .qa-ic{width:32px; height:32px; border-radius:10px; background:#fff; color:var(--blue); display:flex; align-items:center; justify-content:center; flex-shrink:0;}
+  .qa-ic svg{width:18px; height:18px;}
+  .link{background:none; border:none; color:var(--blue); font:inherit; font-size:13px; font-weight:800; cursor:pointer; padding:4px; flex-shrink:0;}
+  .qa-alts{display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:8px; font-size:12px; font-weight:700; color:var(--ink-3);}
+  .qa-alts .chip{height:30px; font-size:12px; padding:0 10px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:inline-block; line-height:28px;}
+  .qa-more{margin-top:14px; border-top:1px solid var(--line); padding-top:12px;}
+  .qa-more summary{cursor:pointer; font-size:13.5px; font-weight:800; color:var(--blue); list-style:none;}
+  .qa-more summary::before{content:'+ ';}
+  .qa-more[open] summary::before{content:'− ';}
+  .ios-steps{display:flex; flex-direction:column; gap:12px;}
+  .ios-steps > div{display:flex; gap:12px; align-items:center; font-size:14px; font-weight:600;}
+  .ios-steps > div > b{width:28px; height:28px; border-radius:50%; background:var(--blue-wash); color:var(--blue); display:flex; align-items:center; justify-content:center; flex-shrink:0;}
+  .fab{display:none; position:fixed; right:18px; bottom:84px; z-index:40; width:58px; height:58px; border-radius:50%; border:none; background:var(--blue); color:#fff; box-shadow:0 10px 24px rgba(37,99,235,.4); cursor:pointer; align-items:center; justify-content:center;}
+  .fab svg{width:26px; height:26px;}
+  @media (max-width: 760px){
+    .fab{display:flex;}
+    .modal-bg{align-items:flex-end !important; padding:0 !important;}
+    .modal{border-radius:22px 22px 0 0 !important; max-width:none !important; max-height:94vh; padding:20px 18px calc(20px + env(safe-area-inset-bottom)) !important;}
+    .qa .modal-btns{flex-direction:column-reverse;}
+    .qa .modal-btns .btn{flex:none; height:48px; width:100%;}
+    .qa-img .preview-img{height:120px;}
+    .install-btn span{display:none;}
+  }
   .preview-img{width:100%; height:180px; border-radius:14px; background:var(--bg); display:flex; align-items:center; justify-content:center; overflow:hidden; margin-bottom:16px; color:var(--ink-3); font-weight:700; font-size:13px;}
   .preview-img img{width:100%; height:100%; object-fit:contain; background:#fff;}
 
@@ -640,6 +685,9 @@ const SUBCATS = {
 
 <!-- ILOVA -->
 <div id="app">
+<!-- Telefonda tez qo'shish tugmasi -->
+<button class="fab" id="fabAdd" onclick="openAddProductModal()" aria-label="Yangi mahsulot qo'shish"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+
 <div class="shell">
   <aside class="side">
     <div class="side-logo"><div class="lg">EM</div><div><b>Eshonguzar M34</b><span>Boshqaruv paneli</span></div></div>
@@ -655,6 +703,7 @@ const SUBCATS = {
     <div class="top">
       <div><h1 id="pageTitle">Bosh sahifa</h1><div class="sub" id="pageSub"></div></div>
       <div class="right">
+        <button class="btn btn-primary install-btn" onclick="installApp()" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M12 7v7M9 11l3 3 3-3"/></svg><span>Ilovani o'rnatish</span></button>
         <a class="btn" href="./" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M9 20v-6h6v6"/></svg><span>Do'konni ochish</span></a>
         <button class="icon-btn mobile-only" onclick="logout()" aria-label="Chiqish" style="display:none"></button>
       </div>
@@ -739,25 +788,51 @@ const SUBCATS = {
 <div class="drawer-bg" id="drawerBg" onclick="closeDrawer()"></div>
 <aside class="drawer" id="drawer" aria-label="Mahsulotni tahrirlash"></aside>
 
-<!-- MODAL: Yangi mahsulot -->
-<div class="modal-bg" id="addProductModal">
-  <div class="modal">
-    <h3>Yangi mahsulot</h3>
-    <div class="fgrid">
-      <div class="field wide"><label for="newProdName">Nomi</label><input type="text" id="newProdName" placeholder="Masalan: Bolg'a (500 g)" maxlength="120"></div>
-      <div class="field"><label for="newProdCat">Toifa</label><select id="newProdCat" onchange="fillSubcats()"></select></div>
-      <div class="field"><label for="newProdSubcat">Bo'lim</label><select id="newProdSubcat"></select></div>
-      <div class="field"><label for="newProdPrice">Narxi (so'm)</label><input type="number" id="newProdPrice" placeholder="45000" min="0"></div>
-      <div class="field"><label for="newProdStock">Zaxira (bo'sh = cheksiz)</label><input type="number" id="newProdStock" placeholder="∞" min="0"></div>
-      <div class="field wide"><label for="newProdDesc">Tavsif</label><textarea id="newProdDesc" rows="2" placeholder="Qisqa tavsif (ixtiyoriy)" maxlength="300"></textarea></div>
-      <div class="field wide"><label>Rasm (ixtiyoriy)</label><div id="newImgSlot"></div></div>
+<!-- MODAL: Yangi mahsulot (tez qo'shish) -->
+<div class="modal-bg" id="addProductModal" onclick="if(event.target===this)closeAddProductModal()">
+  <div class="modal qa">
+    <div class="qa-h"><h3 id="qaTitle">Yangi mahsulot</h3><span id="qaCounter" class="qa-counter"></span><button class="icon-btn" onclick="closeAddProductModal()" aria-label="Yopish"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div id="newImgSlot" class="qa-img"></div>
+    <div class="field"><label for="newProdName">Mahsulot nomi</label>
+      <input type="text" id="newProdName" placeholder="Masalan: Sement M400, 50 kg" maxlength="120" autocomplete="off" oninput="updateCatGuess()" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('newProdPrice').focus()}"></div>
+    <div id="qaCatBox" class="qa-catbox"></div>
+    <div id="qaManualBox" class="fgrid" style="display:none;margin-top:10px">
+      <div class="field"><label for="newProdCat">Toifa</label><select id="newProdCat" onchange="fillSubcats();manualCatChanged()"></select></div>
+      <div class="field"><label for="newProdSubcat">Bo'lim</label><select id="newProdSubcat" onchange="manualCatChanged()"></select></div>
     </div>
+    <div class="fgrid" style="margin-top:12px">
+      <div class="field"><label for="newProdPrice">Narxi (so'm)</label><input type="text" inputmode="numeric" id="newProdPrice" placeholder="45 000" oninput="formatPriceInput(this)" onkeydown="if(event.key==='Enter'){event.preventDefault();saveNewProduct(false)}"></div>
+      <div class="field"><label for="newProdStock">Qoldiq <span class="opt">(ixtiyoriy)</span></label><input type="number" inputmode="numeric" id="newProdStock" placeholder="cheksiz" min="0"></div>
+    </div>
+    <details id="qaMore" class="qa-more">
+      <summary>Qo'shimcha: tavsif, brend, chegirma</summary>
+      <div class="fgrid" style="margin-top:10px">
+        <div class="field"><label for="newProdBrand">Brend</label><input type="text" id="newProdBrand" placeholder="Masalan: Bosch" maxlength="40"></div>
+        <div class="field"><label for="newProdDiscount">Chegirma (%)</label><input type="number" inputmode="numeric" id="newProdDiscount" placeholder="0" min="0" max="90"></div>
+        <div class="field wide"><label for="newProdDesc">Tavsif</label><textarea id="newProdDesc" rows="2" placeholder="Qisqacha: o'lchami, rangi, nimaga ishlatiladi" maxlength="300"></textarea></div>
+      </div>
+    </details>
     <div class="modal-btns">
-      <button class="btn" onclick="closeAddProductModal()">Bekor qilish</button>
-      <button class="btn btn-primary" onclick="saveNewProduct()">Saqlash</button>
+      <button class="btn" onclick="saveNewProduct(true)">Saqlash va yana qo'shish</button>
+      <button class="btn btn-primary" onclick="saveNewProduct(false)">Saqlash</button>
     </div>
   </div>
 </div>
+
+<!-- MODAL: iPhone'ga o'rnatish yo'riqnomasi -->
+<div class="modal-bg" id="iosInstallModal" onclick="if(event.target===this)this.style.display='none'">
+  <div class="modal" style="max-width:400px">
+    <h3>Ilovani o'rnatish</h3>
+    <div class="ios-steps">
+      <div><b>1</b><span>Shu sahifani <b>Safari</b>'da oching</span></div>
+      <div><b>2</b><span>Pastdagi <b>Ulashish</b> tugmasini bosing</span></div>
+      <div><b>3</b><span><b>«На экран Домой» / «Add to Home Screen»</b> ni tanlang</span></div>
+    </div>
+    <div class="modal-btns"><button class="btn btn-primary" onclick="document.getElementById('iosInstallModal').style.display='none'">Tushunarli</button></div>
+  </div>
+</div>
+
+
 
 <!-- MODAL: Excel hisobot -->
 <div class="modal-bg" id="reportModal" onclick="if(event.target===this)closeReport()">
@@ -1183,44 +1258,6 @@ async function deleteProduct(id){
   } catch(e){ showToast("Xatolik: " + (e.message||e)); }
 }
 
-function openAddProductModal(){
-  const slot = document.getElementById('newImgSlot'); if(slot && !slot.innerHTML) slot.innerHTML = imageFieldHtml('new', '');
-  document.getElementById('newProdCat').innerHTML = catOptions();
-  fillSubcats();
-  document.getElementById('addProductModal').style.display = 'flex';
-}
-function fillSubcats(){
-  const cat = document.getElementById('newProdCat').value;
-  document.getElementById('newProdSubcat').innerHTML = subcatOptions(cat);
-}
-function closeAddProductModal(){ document.getElementById('addProductModal').style.display = 'none'; }
-
-async function saveNewProduct(){
-  const name = document.getElementById('newProdName').value.trim();
-  const cat = document.getElementById('newProdCat').value;
-  const subcat = document.getElementById('newProdSubcat').value;
-  const price = parseInt(document.getElementById('newProdPrice').value) || 0;
-  const stockRaw = document.getElementById('newProdStock').value.trim();
-  const desc = document.getElementById('newProdDesc').value.trim();
-  if(!name || price <= 0) return showToast("Nomi va narxini kiriting");
-  if(!subcat && (SUBCATS[cat]||[]).length) return showToast("Bo'limni tanlang");
-
-  const id = Date.now();
-  const upd = {};
-  const im = resolveImage('new', '', upd);
-  if(im.error) return showToast(im.error);
-  const image = im.value;
-  upd[`custom_products/${id}`] = { id, name, cat, subcat, price, desc, ...(image ? { image } : {}) };
-  if(stockRaw !== '') upd[`stock/${id}`] = Math.max(0, parseInt(stockRaw) || 0);
-  try{
-    await db.ref().update(upd);
-    ['newProdName','newProdPrice','newProdStock','newProdDesc'].forEach(i=>document.getElementById(i).value='');
-    clearImage('new');
-    closeAddProductModal();
-    showToast("Mahsulot qo'shildi ✅");
-  } catch(e){ showToast("Xatolik: " + (e.message||e)); }
-}
-
 /* ---------------- Bot xabarlari ---------------- */
 async function sendBroadcast(){
   const text = document.getElementById('broadcastText').value.trim();
@@ -1555,6 +1592,7 @@ function openProductEditor(id){
     <div class="dr-f">
       ${p.hidden ? `<button class="btn" onclick="setHidden(${p.id}, false); closeDrawer()">Qaytarish</button>`
         : `<button class="btn danger" onclick="deleteProduct(${p.id}); closeDrawer()">${p.custom ? "O'chirish" : 'Yashirish'}</button>`}
+      <button class="btn" onclick="duplicateProduct(${p.id})" title="Shu mahsulotdan nusxa olib, yangisini qo'shish">Nusxa olish</button>
       <button class="btn btn-primary" onclick="saveProduct(${p.id}).then(ok => { if(ok === true) closeDrawer(); })">Saqlash</button>
     </div>`;
   document.getElementById('drawerBg').classList.add('open');
@@ -2040,6 +2078,186 @@ function browserNotify(n, raw){
     new Notification(n > 1 ? `${n} ta yangi buyurtma` : 'Yangi buyurtma', { body: raw ? `${o.customer.name || ''} · ${formatSom(o.total)}` : '', tag: 'new-order' });
   } catch(e){}
 }
+
+/* =====================================================================
+   TEZ QO'SHISH: rasm → nom → narx; toifa nomdan avtomatik topiladi
+   ===================================================================== */
+const normTxt = s => String(s || '').toLowerCase().replace(/[ʻʼ‘’`'´]/g, '').replace(/ё/g, 'е');
+const stems = s => [...new Set(normTxt(s).split(/[^a-zа-яўқғҳ0-9]+/i).filter(w => w.length >= 3 && !/^\d+$/.test(w)).map(w => w.slice(0, 5)))];
+let _catIndex = null;
+function buildCatIndex(){
+  const idx = [];
+  const prods = allProducts();
+  CATEGORIES.forEach(c => {
+    const subs = (SUBCATS[c.id] || []).length ? SUBCATS[c.id] : [''];
+    subs.forEach(sc => {
+      const names = new Set(), own = new Set(stems(sc)), catSt = new Set(stems(c.name));
+      prods.filter(p => p.cat === c.id && (p.subcat || '') === sc).forEach(p => stems(p.name).forEach(x => names.add(x)));
+      idx.push({ cat: c.id, subcat: sc, own, names, catSt });
+    });
+  });
+  return idx;
+}
+function guessCategory(name){
+  const q = stems(name); if(!q.length) return [];
+  if(!_catIndex) _catIndex = buildCatIndex();
+  return _catIndex.map(e => {
+    let s = 0;
+    q.forEach((w, i) => {
+      const k = i === 0 ? 1.5 : 1;            // birinchi so'z muhimroq (Sement, Bolg'a, ...)
+      if(e.own.has(w)) s += 3 * k;
+      if(e.names.has(w)) s += 2 * k;
+      if(e.catSt.has(w)) s += 1 * k;
+    });
+    return { ...e, score: s };
+  }).filter(e => e.score > 0).sort((a, b) => b.score - a.score).slice(0, 4);
+}
+const catLabel = (cat, sc) => { const c = CATEGORIES.find(x => x.id === cat); return (c ? c.name : cat) + (sc ? ' › ' + sc : ''); };
+
+let qaCat = '', qaSub = '', qaManual = false, qaCount = 0;
+function openAddProductModal(prefill){
+  prefill = prefill || {};
+  const slot = document.getElementById('newImgSlot');
+  slot.innerHTML = imageFieldHtml('new', '');
+  delete pendingImg.new;
+  document.getElementById('newProdName').value = prefill.name || '';
+  document.getElementById('newProdPrice').value = prefill.price ? fmtNum(prefill.price) : '';
+  document.getElementById('newProdStock').value = prefill.stock ?? '';
+  document.getElementById('newProdDesc').value = prefill.desc || '';
+  document.getElementById('newProdBrand').value = prefill.brand || '';
+  document.getElementById('newProdDiscount').value = Number(prefill.discount) > 0 ? prefill.discount : '';
+  document.getElementById('qaMore').open = !!(prefill.brand || Number(prefill.discount) > 0);
+  document.getElementById('newProdCat').innerHTML = catOptions(prefill.cat);
+  qaManual = !!prefill.cat; qaCat = prefill.cat || ''; qaSub = prefill.subcat || '';
+  if(qaCat){ document.getElementById('newProdCat').value = qaCat; fillSubcats(qaSub); }
+  document.getElementById('qaManualBox').style.display = 'none';
+  document.getElementById('qaTitle').textContent = prefill.name ? 'Nusxa olish' : 'Yangi mahsulot';
+  qaCount = 0; document.getElementById('qaCounter').textContent = '';
+  _catIndex = null;
+  updateCatGuess();
+  if(prefill.image){
+    if(isDbImg(prefill.image)) loadDbImg(prefill.image.slice(4)).then(d => { if(d){ pendingImg.new = d; document.getElementById('imgVal-new').value = 'img:new'; showImgPreview('new', d); } });
+    else if(isUrlImg(prefill.image)) setImageUrl('new', prefill.image);
+  }
+  document.getElementById('addProductModal').style.display = 'flex';
+  setTimeout(() => document.getElementById('newProdName').focus(), 50);
+}
+function fillSubcats(selected){
+  const cat = document.getElementById('newProdCat').value;
+  document.getElementById('newProdSubcat').innerHTML = subcatOptions(cat, selected);
+}
+function closeAddProductModal(){ document.getElementById('addProductModal').style.display = 'none'; }
+function updateCatGuess(){
+  const box = document.getElementById('qaCatBox');
+  const name = document.getElementById('newProdName').value;
+  if(!qaManual){
+    const g = guessCategory(name);
+    if(g.length){ qaCat = g[0].cat; qaSub = g[0].subcat; } else { qaCat = ''; qaSub = ''; }
+    box.dataset.alts = JSON.stringify(g.slice(1).map(e => [e.cat, e.subcat]));
+  }
+  const alts = qaManual ? [] : JSON.parse(box.dataset.alts || '[]');
+  box.innerHTML = qaCat
+    ? `<div class="qa-cat"><span class="qa-ic">${IC.products}</span><div><small>${qaManual ? 'Tanlangan toifa' : 'Toifa avtomatik tanlandi'}</small><b>${esc(catLabel(qaCat, qaSub))}</b></div><button type="button" class="link" onclick="toggleManualCat()">O'zgartirish</button></div>
+       ${alts.length ? `<div class="qa-alts"><span>Yoki:</span>${alts.map(([c, s]) => `<button type="button" class="chip" onclick="pickCat('${c}', ${JSON.stringify(s).replace(/"/g, '&quot;')})">${esc(catLabel(c, s))}</button>`).join('')}</div>` : ''}`
+    : `<div class="qa-cat empty"><span class="qa-ic">${IC.products}</span><div><small>Toifa</small><b>${name.trim().length > 2 ? "Nomdan topilmadi — o'zingiz tanlang" : 'Nomini yozing — toifa o‘zi tanlanadi'}</b></div><button type="button" class="link" onclick="toggleManualCat()">Tanlash</button></div>`;
+}
+function pickCat(c, s){ qaCat = c; qaSub = s; qaManual = true; document.getElementById('qaManualBox').style.display = 'none'; updateCatGuess(); }
+function toggleManualCat(){
+  const b = document.getElementById('qaManualBox');
+  const show = b.style.display === 'none';
+  b.style.display = show ? '' : 'none';
+  if(show){
+    const sel = document.getElementById('newProdCat');
+    if(qaCat) sel.value = qaCat;
+    fillSubcats(qaSub);
+  }
+}
+function manualCatChanged(){
+  qaManual = true;
+  qaCat = document.getElementById('newProdCat').value;
+  qaSub = document.getElementById('newProdSubcat').value;
+  updateCatGuess();
+}
+const fmtNum = n => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+function formatPriceInput(el){
+  const digits = el.value.replace(/\D/g, '').slice(0, 11);
+  el.value = digits ? fmtNum(digits) : '';
+}
+async function saveNewProduct(again){
+  const name = document.getElementById('newProdName').value.trim();
+  const price = parseInt(document.getElementById('newProdPrice').value.replace(/\D/g, '')) || 0;
+  const stockRaw = document.getElementById('newProdStock').value.trim();
+  const desc = document.getElementById('newProdDesc').value.trim();
+  const brand = document.getElementById('newProdBrand').value.trim();
+  const discount = Math.min(90, Math.max(0, parseInt(document.getElementById('newProdDiscount').value) || 0));
+  if(!name){ document.getElementById('newProdName').focus(); return showToast('Mahsulot nomini yozing'); }
+  if(price <= 0){ document.getElementById('newProdPrice').focus(); return showToast('Narxini yozing'); }
+  if(!qaCat){ toggleManualCat(); return showToast("Toifani tanlang"); }
+  const cat = qaCat;
+  let subcat = qaSub;
+  if(!subcat && (SUBCATS[cat] || []).length){ document.getElementById('qaManualBox').style.display = ''; document.getElementById('newProdCat').value = cat; fillSubcats(''); return showToast("Bo'limni tanlang"); }
+
+  const id = Date.now();
+  const upd = {};
+  const im = resolveImage('new', '', upd);
+  if(im.error) return showToast(im.error);
+  const image = im.value;
+  upd[`custom_products/${id}`] = { id, name, cat, subcat, price, desc, ...(image ? { image } : {}), ...(brand ? { brand } : {}) };
+  if(discount || brand) upd[`overrides/${id}`] = { price, ...(discount ? { discount } : {}), ...(brand ? { brand } : {}) };
+  if(stockRaw !== '') upd[`stock/${id}`] = Math.max(0, parseInt(stockRaw) || 0);
+  const btns = document.querySelectorAll('#addProductModal .modal-btns .btn'); btns.forEach(b => b.disabled = true);
+  try{
+    await db.ref().update(upd);
+    delete pendingImg.new;
+    if(again){
+      // Toifa va bo'lim saqlanib qoladi — keyingi mahsulotni darhol yozish mumkin
+      ['newProdName','newProdPrice','newProdStock','newProdDesc','newProdBrand','newProdDiscount'].forEach(i => document.getElementById(i).value = '');
+      clearImage('new');
+      qaCount++;
+      document.getElementById('qaCounter').textContent = `✅ ${qaCount} ta qo'shildi`;
+      qaManual = true; updateCatGuess();
+      document.getElementById('newProdName').focus();
+      showToast(`«${name}» qo'shildi ✅`);
+    } else {
+      closeAddProductModal();
+      showToast("Mahsulot qo'shildi ✅");
+    }
+  } catch(e){ showToast("Xatolik: " + (e.message || e)); }
+  btns.forEach(b => b.disabled = false);
+}
+function duplicateProduct(id){
+  const p = allProducts().find(x => String(x.id) === String(id)); if(!p) return;
+  closeDrawer();
+  openAddProductModal({ name: p.name, price: p.basePrice, cat: p.cat, subcat: p.subcat, desc: p.desc, brand: p.brand, discount: p.discount, image: p.image });
+  const n = document.getElementById('newProdName'); n.select();
+}
+
+/* =====================================================================
+   ADMIN ILOVA (PWA): telefonga / kompyuterga o'rnatish
+   ===================================================================== */
+let installEvt = null;
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function updateInstallUI(){
+  const show = !isStandalone() && (installEvt || isIOS());
+  document.querySelectorAll('.install-btn').forEach(b => b.style.display = show ? '' : 'none');
+}
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; updateInstallUI(); });
+window.addEventListener('appinstalled', () => { installEvt = null; updateInstallUI(); showToast("Ilova o'rnatildi ✅"); });
+async function installApp(){
+  if(installEvt){
+    installEvt.prompt();
+    const r = await installEvt.userChoice.catch(() => ({}));
+    if(r.outcome === 'accepted') installEvt = null;
+    updateInstallUI();
+    return;
+  }
+  document.getElementById('iosInstallModal').style.display = 'flex';
+}
+if('serviceWorker' in navigator && location.protocol === 'https:'){
+  navigator.serviceWorker.register('admin-sw.js', { scope: './admin' }).catch(() => {});
+}
+updateInstallUI();
 
 </script>
 </body>
